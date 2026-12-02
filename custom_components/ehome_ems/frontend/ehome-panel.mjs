@@ -1,3 +1,13 @@
+export function describeSettingsError(message, settings, french=true) {
+  const fields=french?{power:"Puissance",energy:"Énergie",control_entity:"Commande On/Off",status:"État",temperature:"Température"}:{power:"Power",energy:"Energy",control_entity:"On/Off control",status:"Status",temperature:"Temperature"};
+  return String(message||"").replace(/(usages|batteries|photovoltaic)\.([^. :]+)\.([a-z_]+): ([a-z_]+)/g,(match,collection,id,field,reason)=>{
+    const item=settings?.[collection]?.[id];
+    if(!item)return match;
+    const label=reason==="missing_source"?(french?"entité introuvable":"entity not found"):reason;
+    return `${item.name||id} · ${fields[field]||field} (${item[field]||"—"}) : ${label}`;
+  });
+}
+
 export function isMeteringEntity(state) {
   const a=state?.attributes||{};
   return ["power","energy","current","voltage","apparent_power","reactive_power"].includes(a.device_class)||["W","kW","MW","Wh","kWh","MWh","A","mA","V","mV","VA","var"].includes(a.unit_of_measurement);
@@ -1378,7 +1388,7 @@ export class EhomeEmsPanel extends BaseElement {
         await this._hass.callWS({type:"ehome_ems/manage_settings",entry_id:this._panel.config.entry_id,revision,section,action:remove?"remove":"save",identifier,values});
         this._settingsRetries=5;dialog.close();await this._load();this._message.textContent=this._t("Configuration enregistrée. Aucune commande envoyée.","Settings saved. No device commands sent.");
       }catch(error){message.textContent=error.code==="conflict"?this._t("La configuration a changé. Annulez et actualisez avant de réessayer.","Configuration changed. Cancel and refresh before retrying."):
-        this._t("Réglages refusés : vérifier sources, unités, doublons et périmètre maison. ","Settings rejected: check sources, units, duplicates and home boundary. ")+(error.message||error.code||"");
+        this._t("Réglages refusés : vérifier sources, unités, doublons et périmètre maison. ","Settings rejected: check sources, units, duplicates and home boundary. ")+describeSettingsError(error.message||error.code||"",settings,this._hass?.language?.startsWith("fr")!==false);
         if(String(error.message).includes("cumulative_energy"))message.textContent+=this._t(" Ce capteur est classé cumulé dans HA. S’il s’agit bien du stock restant, cochez la confirmation dédiée."," HA classifies this as a cumulative counter. If it is truly remaining stock, check the dedicated confirmation.");
         if(String(error.message).includes("exceeds_capacity"))message.textContent+=this._t(" Le stock dépasse la capacité déclarée : vérifiez la valeur, l’unité et la capacité."," Stock exceeds declared capacity: check value, unit and capacity.");}
       finally{save.disabled=false;form.inert=false;}

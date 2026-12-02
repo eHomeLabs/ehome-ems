@@ -161,3 +161,18 @@ class SettingsTests(TestCase):
         for invalid in (True, -1, 101, float('nan'), float('inf')):
             with self.assertRaises(settings.SettingsError):
                 self.save('batteries', {**battery, 'backup_reserve_percent': invalid}, result['identifier'])
+
+    def test_missing_other_device_does_not_block_period_edit(self):
+        data={'name':'Fridge','power':'sensor.fridge','energy':'sensor.fridge_day','included_in_home':True,'energy_period':'today'}
+        target=self.save('appliances',data)['identifier']
+        self.entry.options['usages']['old']={'name':'Old device','kind':'appliance','power':'sensor.deleted','energy':'sensor.deleted_energy','control_entity':'switch.deleted','control_enabled':True,'included_in_home':True}
+        old=dict(self.entry.options['usages']['old'])
+        self.save('appliances',{**data,'energy_period':'total'},target)
+        self.assertEqual(self.entry.options['usages'][target]['energy_period'],'total')
+        self.assertEqual(self.entry.options['usages']['old'],old)
+        with self.assertRaises(settings.SettingsError):
+            self.save('appliances',old,'old')
+        with self.assertRaises(settings.SettingsError):
+            self.save('appliances',{**data,'power':'sensor.new_missing'},target)
+        with self.assertRaises(settings.SettingsError):
+            self.save('appliances',{**data,'power':'sensor.home'},target)

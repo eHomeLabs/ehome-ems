@@ -1,5 +1,10 @@
 # Changelog
 
+## Non publié
+
+- Permet les modifications ciblées malgré les sources déjà manquantes sur un autre appareil, sans modifier ses associations. Les sources de la fiche modifiée et les nouvelles erreurs restent contrôlées.
+- Les erreurs du formulaire indiquent le nom de l’équipement, le champ et l’entité concernés.
+
 ## 0.2.20
 
 - Lit directement les compteurs journaliers, sans dépendance à History.

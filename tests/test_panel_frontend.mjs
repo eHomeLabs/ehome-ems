@@ -176,3 +176,10 @@ test("daily counters and stable lifetime meters work for every load including EV
   assert.equal(dailyEnergy({...cfg,energy_period:"session"},state(0),[],start,now),null);
  }
 });
+
+ test("settings errors identify the device and missing entity", async () => {
+  const {describeSettingsError}=await import("../custom_components/ehome_ems/frontend/ehome-panel.mjs");
+  const settings={usages:{demo:{name:"Coffee maker",power:"sensor.deleted"}}};
+  assert.equal(describeSettingsError("usages.demo.power: missing_source",settings),"Coffee maker · Puissance (sensor.deleted) : entité introuvable");
+  assert.equal(describeSettingsError("usages.demo.power: missing_source",settings,false),"Coffee maker · Power (sensor.deleted) : entity not found");
+ });
