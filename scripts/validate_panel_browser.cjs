@@ -43,7 +43,7 @@ async function equipmentMenu(page,name) {
       await page.getByRole("button", { name: "Vue d’ensemble", exact: true }).waitFor();
       assert.equal(await page.evaluate(() => customElements.get("ehome-ems-panel") !== fixturePanel.constructor), true);
       const navLabels=await page.getByRole("navigation",{name:"Vues énergie"}).getByRole("button").allTextContents();
-      assert.deepEqual(navLabels,["Vue d’ensemble","Mes Appareils","Stockage","Photovoltaïque","Usages","Historique","Aujourd’hui","Stratégie","Configuration","Alertes et Notifications"]);
+      assert.deepEqual(navLabels,["Vue d’ensemble","Mes Appareils","Stockage","Photovoltaïque","Usages","Historique","Aujourd’hui","Configuration","Alertes et Notifications"]);
       const fridgeSummary=page.locator(".load-grid .kpi").filter({has:page.getByText("Frigo",{exact:true})});
       await fridgeSummary.getByText("0,81 kWh aujourd’hui",{exact:true}).waitFor();
       assert.ok((await fridgeSummary.locator(".cost").textContent()).includes("0,17"));
@@ -113,7 +113,7 @@ async function equipmentMenu(page,name) {
 
       assert.equal(await page.locator(".flow-links path.active").count(), 3);
       assert.equal(await page.locator(".flow-grid").evaluate(el=>getComputedStyle(el).color),"rgb(88, 174, 255)");
-      assert.equal(await page.evaluate(() => document.querySelector("ehome-ems-panel-0-2-20").shadowRoot.querySelector(".flow").scrollWidth <= innerWidth), true);
+      assert.equal(await page.evaluate(() => document.querySelector("ehome-ems-panel-0-2-21").shadowRoot.querySelector(".flow").scrollWidth <= innerWidth), true);
       assert.ok(await page.getByText("1500 W", { exact: true }).count());
       assert.equal(await page.evaluate(() =>
         fixturePanel.shadowRoot.querySelector("main").scrollWidth <= innerWidth), true);
@@ -190,7 +190,7 @@ async function equipmentMenu(page,name) {
       assert.equal(await page.evaluate(() => window.moreInfoEntity), "sensor.pv");
       assert.equal(await page.getByRole("button", { name: "Créer une copie modifiable", exact: true }).count(),0);
       assert.equal(await page.evaluate(()=>calls.some(call=>call.type==="lovelace/dashboards/create"||call.type==="call_service")),false);
-      await page.getByRole("button", { name: "Stratégie", exact: true }).click();
+      await page.getByRole("button", { name: "Usages", exact: true }).click();
       await page.getByText("Configurer l’objectif · Cumulus",{exact:true}).click();
       await page.getByLabel("Objectif du cycle (kWh) · Cumulus",{exact:true}).fill("3");
       await page.getByRole("button",{name:"Choisir une entité · Compteur cumulé dédié au cumulus · Cumulus",exact:true}).click();
@@ -202,24 +202,26 @@ async function equipmentMenu(page,name) {
       await page.locator(".goal-results").getByText(/À compléter : 2 kWh.*67 min/).waitFor();
       assert.equal(await page.evaluate(()=>calls.filter(c=>c.type==="ehome_ems/router_command"||c.type==="ehome_ems/manual_control").length),goalCommands);
       await page.locator(".energy-goals").screenshot({path:path.join(output,viewport.width<600?"energy-goal-mobile.png":"energy-goal-desktop.png")});
-      assert.equal(await page.getByText("Aucune commande automatique", { exact: true }).count(), 1);
-      await page.getByRole("checkbox",{name:"Inclure Zendure",exact:true}).check();
-      await page.getByRole("spinbutton",{name:"Plafond (W) · Zendure",exact:true}).fill("1000");
-      assert.equal(await page.getByRole("button",{name:"Simuler ce budget",exact:true}).isDisabled(),true);
-      await page.getByRole("button",{name:"Monter · Cumulus",exact:true}).click();
-      await page.getByRole("button",{name:"Enregistrer les priorités de simulation",exact:true}).click();
-      await page.getByText("Priorités de simulation enregistrées. Aucun équipement modifié.",{exact:true}).waitFor();
-      const priorities=await page.evaluate(()=>calls.find(call=>call.type==="ehome_ems/save_simulation").targets);
-      assert.deepEqual(priorities.map(t=>t.id),["usage:b","battery:a","usage:c"]);
-      assert.equal(priorities[1].max_w,1000);
-      await page.getByRole("spinbutton",{name:"Budget hypothétique à répartir (W)",exact:true}).fill("1500");
-      await page.getByRole("button",{name:"Simuler ce budget",exact:true}).click();
-      await page.locator(".scenario-result").first().getByText("Budget : 1500 W · Alloué : 1000 W · Non alloué : 500 W",{exact:true}).waitFor();
-      await page.locator(".simulation-editor").screenshot({path:path.join(output,viewport.width<600?"simulation-editor-mobile.png":"simulation-editor-desktop.png")});
-      await page.locator(".scenario-result").first().screenshot({path:path.join(output,viewport.width<600?"simulation-result-mobile.png":"simulation-result-desktop.png")});
-      assert.equal(await page.evaluate(()=>calls.some(call=>call.type==="call_service")),false);
+      assert.equal(await page.locator(".energy-goals").locator("..").getByRole("heading",{name:"Cumulus",exact:true,level:2}).count(),1);
+      // A previously saved router objective follows a separate heater sharing its meter.
+      await page.evaluate(()=>{
+        const heater={id:"separate-heater",name:"Cumulus séparé",kind:"water_heater",power:"sensor.cumulus",energy:"sensor.demo_water_total",energy_period:"total",included_in_home:true};
+        fixtureFlow.usages.push(heater);fixtureSettings.usages[heater.id]={...heater};
+      });
+      await page.getByRole("button",{name:"Actualiser",exact:true}).click();
+      await page.getByText("Configurer l’objectif · Cumulus séparé",{exact:true}).click();
+      assert.equal(await page.locator(".goal-editor").count(),1);
+      assert.equal(await page.getByLabel("Objectif du cycle (kWh) · Cumulus séparé",{exact:true}).inputValue(),"3");
+      await page.getByRole("button",{name:"Enregistrer l’objectif en observation",exact:true}).click();
+      await page.waitForFunction(()=>calls.filter(c=>c.type==="ehome_ems/save_energy_goal").length===2);
+      assert.deepEqual(await page.evaluate(()=>calls.filter(c=>c.type==="ehome_ems/save_energy_goal").map(c=>c.identifier)),["b","b"]);
+      await page.evaluate(()=>{fixtureFlow.usages=fixtureFlow.usages.filter(u=>u.id!=="separate-heater");delete fixtureSettings.usages["separate-heater"];});
+      await page.getByRole("button",{name:"Actualiser",exact:true}).click();
+
+      assert.equal(await page.getByRole("button",{name:"Simuler ce budget",exact:true}).count(),0);
+      assert.equal(await page.evaluate(()=>calls.some(c=>["ehome_ems/save_simulation","ehome_ems/simulate"].includes(c.type))),false);
       await page.getByRole("button", { name: "Configuration", exact: true }).click();
-      assert.ok((await page.locator("header .integration-meta").textContent()).includes("Interface 0.2.20 · Intégration 0.2.20"));
+      assert.ok((await page.locator("header .integration-meta").textContent()).includes("Interface 0.2.21 · Intégration 0.2.21"));
       await page.evaluate(()=>{fixtureHass.states["sensor.pv"]={state:"2000",attributes:{unit_of_measurement:"W",data_quality:"valid",friendly_name:"Production solaire"}};fixturePanel.hass={...fixtureHass};});
       assert.equal(await page.locator('.source-item p[title="valid"]').evaluate(el=>getComputedStyle(el).color),"rgb(81, 213, 147)");
       await page.getByRole("button",{name:"Conso Maison",exact:true}).click();
@@ -318,7 +320,7 @@ async function equipmentMenu(page,name) {
       await page.getByLabel("Ouverture maximale (%)",{exact:true}).fill("60");
       await page.getByRole("button",{name:"Appliquer les réglages MQTT",exact:true}).click();
       assert.equal(await page.evaluate(()=>calls.filter(c=>c.type==="ehome_ems/router_command").length),2);
-      await page.locator(".router-settings").screenshot({path:path.join(output,viewport.width<600?"router-mobile.png":"router-desktop.png")});
+      await page.locator(".router-settings:not(.goal-editor)").screenshot({path:path.join(output,viewport.width<600?"router-mobile.png":"router-desktop.png")});
       await page.getByLabel("Ouverture maximale (%)",{exact:true}).fill("150");
       await page.getByRole("button",{name:"Libérer le forçage",exact:true}).click();
       assert.equal(await page.evaluate(()=>calls.filter(c=>c.type==="ehome_ems/router_command").length),3);
@@ -332,12 +334,23 @@ async function equipmentMenu(page,name) {
       await page.getByText("Actions lues. Aucune commande envoyée.",{exact:true}).waitFor();
       await page.getByLabel("Action du routeur",{exact:true}).selectOption("0");
       await page.getByLabel("Activer les commandes HTTP manuelles F1ATB",{exact:true}).check();
+      await page.getByLabel("Température max de l’eau · source dédiée",{exact:true}).fill("input_number.demo_water_max");
+      await page.getByLabel("Surplus envoyé · source solaire dédiée",{exact:true}).fill("sensor.demo_solar_routed");
+
       await page.getByRole("button",{name:"Enregistrer",exact:true}).click();
       await page.locator(".native-router").waitFor();
       assert.equal(await page.evaluate(()=>calls.filter(c=>c.type==="ehome_ems/router_command").length),3);
-      const hero=await page.locator(".native-router .heater-layout").boundingBox();
-      const opening=await page.locator(".native-router .kpi").first().boundingBox();
-      assert.ok(hero.y+hero.height<=opening.y);
+      const measurements=page.locator(".native-router .router-measurements");
+      assert.equal(await measurements.getAttribute("open"),null);
+      assert.equal(await measurements.locator(".value").first().isVisible(),false);
+      assert.deepEqual(await measurements.locator(".kpi-label").allTextContents(),["Forçage","Température max de l’eau","Puissance du cumulus","Surplus envoyé"]);
+      assert.equal(await page.locator(".native-router>.kpi").count(),0);
+      await measurements.locator("summary").click();
+      assert.equal(await measurements.locator(".value").nth(1).textContent(),"57 °C");
+      assert.equal(await measurements.locator(".value").nth(3).textContent(),"350 W");
+      await page.evaluate(()=>{fixtureHass.states["sensor.demo_solar_routed"].state="unavailable";fixturePanel.hass={...fixtureHass};});
+      assert.equal(await measurements.locator(".value").nth(3).textContent(),"Indisponible");
+      await page.evaluate(()=>{fixtureHass.states["sensor.demo_solar_routed"].state="350";fixturePanel.hass={...fixtureHass};});
       await page.getByText("Paramétrage F1ATB",{exact:true}).click();
       await page.getByRole("button",{name:"Forcer On temporairement",exact:true}).click();
       await page.getByText("Réglage confirmé par relecture du routeur.",{exact:true}).waitFor();
@@ -404,14 +417,14 @@ async function equipmentMenu(page,name) {
       assert.equal(await page.getByRole("button", { name: "Créer une copie modifiable", exact: true }).count(), 0);
       await page.getByRole("button",{name:"Mes Appareils",exact:true}).click();
       assert.equal(await page.getByRole("button",{name:"Ajouter un appareil",exact:true}).count(),0);
-      await page.getByRole("button", { name: "Stratégie", exact: true }).click();
+      await page.getByRole("button", { name: "Usages", exact: true }).click();
       assert.equal(await page.getByRole("button",{name:"Enregistrer les priorités de simulation",exact:true}).count(),0);
-      assert.equal(await page.getByRole("checkbox",{name:"Inclure Zendure",exact:true}).isDisabled(),true);
+      assert.equal(await page.locator(".goal-editor").count(),0);
       assert.deepEqual(errors, []);
       await page.evaluate(()=>fixturePanel.remove());
       assert.equal(await page.evaluate(()=>window.weatherUnsubscriptions),2);
       await page.evaluate(()=>{const next=document.createElement(fixturePanel.localName);window.fixturePanel=next;document.body.append(next);next.hass=fixtureHass;next.panel={config:{entry_id:"simulated",revision:"restored"}};});
-      await page.waitForFunction(()=>fixturePanel.shadowRoot.querySelector('nav button[aria-current="page"]')?.textContent==="Stratégie");
+      await page.waitForFunction(()=>fixturePanel.shadowRoot.querySelector('nav button[aria-current="page"]')?.textContent==="Usages");
       await page.evaluate(()=>fixturePanel.remove());
 
       await page.close();

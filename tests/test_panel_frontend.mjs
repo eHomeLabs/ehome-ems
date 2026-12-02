@@ -176,3 +176,28 @@ test("daily counters and stable lifetime meters work for every load including EV
   assert.equal(dailyEnergy({...cfg,energy_period:"session"},state(0),[],start,now),null);
  }
 });
+
+ test("settings errors identify the device and missing entity", async () => {
+  const {describeSettingsError}=await import("../custom_components/ehome_ems/frontend/ehome-panel.mjs");
+  const settings={usages:{demo:{name:"Coffee maker",power:"sensor.deleted"}}};
+  assert.equal(describeSettingsError("usages.demo.power: missing_source",settings),"Coffee maker · Puissance (sensor.deleted) : entité introuvable");
+  assert.equal(describeSettingsError("usages.demo.power: missing_source",settings,false),"Coffee maker · Power (sensor.deleted) : entity not found");
+ });
+
+test("removed Strategy tab restores to Loads and keeps Configuration/Alerts", async () => {
+  const {savedTab}=await import("../custom_components/ehome_ems/frontend/ehome-panel.mjs");
+  assert.equal(savedTab("7"),4);assert.equal(savedTab("strategy"),4);
+  assert.equal(savedTab("8"),7);assert.equal(savedTab("9"),8);
+  assert.equal(savedTab("configuration"),7);assert.equal(savedTab("alerts"),8);
+  assert.equal(savedTab("invalid"),0);
+});
+test("saved router goals move to matching heater card without changing IDs", async () => {
+  const {goalIdsForUsage}=await import("../custom_components/ehome_ems/frontend/ehome-panel.mjs");
+  const usages={h:{kind:"water_heater",energy:"sensor.heater_proxy"},r:{kind:"solar_router",energy:"sensor.total"},r2:{kind:"solar_router",energy:"sensor.other"}};
+  const settings={usages,energy_goals:{r:{energy_entity:"sensor.total"}}};
+  const bindings={"sensor.heater_proxy":{source:"sensor.total"}};
+  assert.deepEqual(goalIdsForUsage(settings,bindings,"h"),["r"]);
+  assert.deepEqual(goalIdsForUsage(settings,bindings,"r"),[]);
+  assert.deepEqual(goalIdsForUsage(settings,bindings,"r2"),["r2"]);
+  assert.equal(settings.energy_goals.r.energy_entity,"sensor.total");
+});

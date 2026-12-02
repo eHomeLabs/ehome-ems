@@ -107,6 +107,8 @@ def usage_schema(existing):
         vol.Optional("negative_power_tolerance_w", default=existing.get("negative_power_tolerance_w", 5)): vol.All(vol.Coerce(float), vol.Range(min=0, max=20)),
         vol.Optional("nominal_power_w", description={"suggested_value": existing["nominal_power_w"]} if existing.get("nominal_power_w") else None): vol.All(vol.Coerce(float), vol.Range(min=1, max=1000000)),
         vol.Optional("daily_energy_goal_kwh", description={"suggested_value": existing["daily_energy_goal_kwh"]} if existing.get("daily_energy_goal_kwh") else None): vol.All(vol.Coerce(float), vol.Range(min=0.001, max=1000)),
+        vol.Optional("router_water_max_temperature", description={"suggested_value": existing["router_water_max_temperature"]} if existing.get("router_water_max_temperature") else None): selector.EntitySelector(selector.EntitySelectorConfig(domain=["sensor", "input_number"])),
+        vol.Optional("router_surplus_entity", description={"suggested_value": existing["router_surplus_entity"]} if existing.get("router_surplus_entity") else None): selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor")),
         vol.Optional("control_enabled", default=existing.get("control_enabled", False)): bool,
         vol.Optional("control_entity", description={"suggested_value": existing["control_entity"]} if existing.get("control_entity") else None): selector.EntitySelector(selector.EntitySelectorConfig(domain=["switch", "input_boolean", "light", "fan"])),
         vol.Optional("icon", default=existing.get("icon", "auto")): selector.SelectSelector(selector.SelectSelectorConfig(options=["auto","mdi:power-plug","mdi:washing-machine","mdi:dishwasher","mdi:tumble-dryer","mdi:fridge","mdi:radiator","mdi:air-conditioner","mdi:pool","mdi:coffee-maker","mdi:printer-3d-nozzle","mdi:lightbulb","mdi:television","mdi:desktop-classic","mdi:water-boiler","mdi:ev-station"])),
@@ -208,6 +210,18 @@ class PowerWizard:
                 value = usage.get(field)
                 if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value) or not minimum <= value <= maximum):
                     errors[f"usages.{identifier}.{field}"] = "invalid_value"
+            for field, domains, units in (("router_water_max_temperature", ("sensor", "input_number"), ("°C", "°F")),
+                                           ("router_surplus_entity", ("sensor",), ("W", "kW", "Wh", "kWh"))):
+                source = usage.get(field)
+                if not source:
+                    continue
+                state = self.hass.states.get(source) if isinstance(source, str) else None
+                if not isinstance(source, str) or source.split(".")[0] not in domains or state is None:
+                    errors[f"usages.{identifier}.{field}"] = "missing_source"
+                elif (registered := registry.async_get(source)) and registered.platform == DOMAIN:
+                    errors[f"usages.{identifier}.{field}"] = "recursive_source"
+                elif state.attributes.get("unit_of_measurement") not in units:
+                    errors[f"usages.{identifier}.{field}"] = "unsupported_unit"
             target = usage.get("control_entity")
             if target and (not isinstance(target, str) or target.split(".")[0] not in ("switch", "input_boolean", "light", "fan") or self.hass.states.get(target) is None):
                 errors[f"usages.{identifier}.control_entity"] = "missing_source"

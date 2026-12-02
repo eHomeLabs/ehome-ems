@@ -1,6 +1,6 @@
 # Objectif d’énergie avant une échéance — version 0.2.6
 
-Cette fonction est disponible à partir de la version 0.2.6. Elle ajoute des objectifs de chauffe à Stratégie ; la répartition hypothétique en W reste une simulation indépendante, sans commande.
+Cette fonction est disponible à partir de la version 0.2.6. Les objectifs de chauffe sont regroupés dans **Usages → fiche du cumulus → Stratégie de chauffe du cumulus**. L’ancien onglet Stratégie et la simulation de priorités ont été retirés de l’interface. Les objectifs et leurs autorisations existantes sont conservés.
 
 ## Exemple : 3 kWh pour le matin
 
@@ -10,14 +10,14 @@ Pendant la journée, le routeur continue sa régulation solaire native. Le compl
 
 ![Exemple d’objectif de chauffe — données simulées](screenshots/energy-goal-desktop.png)
 
-## Paramètres dans Stratégie
+## Paramètres dans Usages → fiche du cumulus
 
 - Usage concerné : cumulus/chauffe-eau ou routeur solaire.
 - Mode **Observation** par défaut, ou **Complément automatique autorisé** par activation explicite.
 - Objectif par cycle en kWh, échéance quotidienne et créneau autorisé pour le complément (y compris à cheval sur minuit).
 - Puissance de chauffe à pleine ouverture en W et marge en minutes.
 - Compteur cumulé du **seul cumulus**, en Wh ou kWh, avec confirmation qu’il ne se remet pas à zéro à minuit. Un compteur journalier ou de session ne convient pas.
-- Ancienneté maximale du compteur (300 secondes par défaut).
+- Une source absente ou invalide suspend le complément ; l’âge d’un compteur cumulatif stable ne le bloque pas.
 - Routeur F1ATB HTTP associé pour le mode automatique, avec ses commandes manuelles activées et son ouverture en marche forcée configurée à 100 %.
 
 L’objectif du cycle est indépendant de l’indicateur de consommation du jour civil affiché dans Usages. Une seule échéance est définie par cycle dans cette première version : 3 kWh ne sont pas demandés deux fois pour deux échéances. Début et fin du créneau identiques signifient une autorisation sur 24 h.

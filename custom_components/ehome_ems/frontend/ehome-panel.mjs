@@ -1,3 +1,36 @@
+export const PANEL_TABS=["summary","appliances","storage","photovoltaic","usages","history","today","configuration","alerts"];
+export function savedTab(value) {
+  const legacy=["summary","appliances","storage","photovoltaic","usages","history","today","usages","configuration","alerts"];
+  const key=/^\d+$/.test(value||"")?legacy[Number(value)]:value==="strategy"?"usages":value;
+  return Math.max(0,PANEL_TABS.indexOf(key));
+}
+
+// Keep saved goal IDs intact when a separate water-heater card uses the same meter.
+export function goalIdsForUsage(settings, bindings, usageId) {
+  const usages=settings?.usages||{},goals=settings?.energy_goals||{};
+  const source=id=>bindings?.[id]?.source||id;
+  const owners=Object.entries(usages).filter(([,u])=>["water_heater","solar_router"].includes(u.kind));
+  const destination=(id,u)=>{
+    const meter=source(goals[id]?.energy_entity||u.energy);
+    const heaters=owners.filter(([,h])=>h.kind==="water_heater"&&meter&&source(h.energy)===meter);
+    return u.kind==="solar_router"&&heaters.length===1?heaters[0][0]:id;
+  };
+  const saved=owners.filter(([id,u])=>goals[id]&&destination(id,u)===usageId).map(([id])=>id);
+  if(saved.length)return saved;
+  const owner=usages[usageId];
+  return owner&&destination(usageId,owner)===usageId?[usageId]:[];
+}
+
+export function describeSettingsError(message, settings, french=true) {
+  const fields=french?{power:"Puissance",energy:"Énergie",control_entity:"Commande On/Off",status:"État",temperature:"Température",router_water_max_temperature:"Température max de l’eau",router_surplus_entity:"Surplus envoyé"}:{power:"Power",energy:"Energy",control_entity:"On/Off control",status:"Status",temperature:"Temperature",router_water_max_temperature:"Maximum water temperature",router_surplus_entity:"Routed solar surplus"};
+  return String(message||"").replace(/(usages|batteries|photovoltaic)\.([^. :]+)\.([a-z_]+): ([a-z_]+)/g,(match,collection,id,field,reason)=>{
+    const item=settings?.[collection]?.[id];
+    if(!item)return match;
+    const label=reason==="missing_source"?(french?"entité introuvable":"entity not found"):reason;
+    return `${item.name||id} · ${fields[field]||field} (${item[field]||"—"}) : ${label}`;
+  });
+}
+
 export function isMeteringEntity(state) {
   const a=state?.attributes||{};
   return ["power","energy","current","voltage","apparent_power","reactive_power"].includes(a.device_class)||["W","kW","MW","Wh","kWh","MWh","A","mA","V","mV","VA","var"].includes(a.unit_of_measurement);
@@ -78,7 +111,7 @@ export function productIcon(config={}) {
   return "mdi:power-plug";
 }
 // Managed view uses authenticated HA state; editable copies use public WS APIs.
-export const UI_VERSION = "0.2.20";
+export const UI_VERSION = "0.2.21";
 export const PANEL_TAG = `ehome-ems-panel-${UI_VERSION.replaceAll(".", "-")}`;
 export const FLOW_MIN_WATTS = 10;
 export function flowActive(states, entity) {
@@ -250,7 +283,7 @@ export class EhomeEmsPanel extends BaseElement {
     const request = ++this._request;
     const key = this._key();
     const tabKey="ehome-ems-tab:"+(this._hass?.user?.id||"user")+":"+this._panel.config.entry_id;
-    if(this._tabStorageKey!==tabKey){this._tabStorageKey=tabKey;try{const value=sessionStorage.getItem(tabKey);this._tab=value!==null&&/^\d+$/.test(value)?Math.max(0,Math.min(9,Number(value))):0;}catch{}}
+    if(this._tabStorageKey!==tabKey){this._tabStorageKey=tabKey;try{const value=sessionStorage.getItem(tabKey);this._tab=savedTab(value);}catch{}}
     this._loadedKey = key;
     try {
       const snapshot = await this._snapshot();
@@ -258,7 +291,7 @@ export class EhomeEmsPanel extends BaseElement {
       if (JSON.stringify(snapshot.bindings) !== JSON.stringify(this._snapshotData?.bindings)) { this._historyAt = 0; this._history = {}; }
       this._snapshotData = snapshot;
       this._error = null;
-      this._tab = Math.min(this._tab, 9);
+      this._tab = Math.min(this._tab, 8);
       this._loadHistory();
     } catch (error) {
       if (request !== this._request) return;
@@ -283,7 +316,7 @@ export class EhomeEmsPanel extends BaseElement {
     return button;
   }
   _render() {
-    if(this._tabStorageKey)try{sessionStorage.setItem(this._tabStorageKey,String(this._tab));}catch{}
+    if(this._tabStorageKey)try{sessionStorage.setItem(this._tabStorageKey,PANEL_TABS[this._tab]);}catch{}
     for (const observer of this._layoutObservers || []) observer.disconnect();
     this._layoutObservers = [];
     for (const cancel of this._holdCancels) cancel();
@@ -340,9 +373,6 @@ export class EhomeEmsPanel extends BaseElement {
       .observation{display:inline-block;border:1px solid var(--primary-color,#70a246);border-radius:20px;padding:3px 10px;font-size:13px;margin-bottom:12px}.strategy .row{align-items:center}.strategy .row .value{white-space:nowrap}.strategy .row>span:first-child{font-size:14px}.strategy button{margin-top:12px}
       .load-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px}.load-grid .kpi{padding:12px}.load-grid .value{font-size:24px}
       .home-diagnostic{margin:16px 0}.home-diagnostic summary{cursor:pointer;font-weight:650;min-height:32px}.home-diagnostic .source-item{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.home-diagnostic .source-item span{overflow-wrap:anywhere}.source-list{display:grid;gap:12px}.source-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;border-bottom:1px solid var(--divider-color,#3b536b);padding:12px 0}.source-item code{display:block;overflow-wrap:anywhere;font-size:12px}.config-links{display:flex;gap:16px;flex-wrap:wrap;margin:16px 0}
-      .simulation-editor{display:grid;gap:12px;margin:16px 0}.simulation-row{display:grid;grid-template-columns:minmax(180px,2fr) repeat(2,minmax(100px,1fr)) auto;align-items:end;gap:12px;border-bottom:1px solid var(--divider-color,#3b536b);padding:12px 0}
-      .simulation-row label,.scenario-budget{display:block;font-size:14px}.simulation-row input[type=number],.scenario-budget input{display:block;max-width:100%;width:100%;font:inherit;padding:10px;background:var(--card-background-color,#15222d);color:inherit;border:1px solid var(--divider-color,#3b536b);border-radius:8px}.scenario-budget{max-width:360px;margin:16px 0}.scenario-result{margin:16px 0;padding:16px;border:1px solid var(--divider-color,#3b536b);border-radius:12px}.scenario-result .row{flex-wrap:wrap}.scenario-history details{margin:12px 0}.scenario-history summary{cursor:pointer;padding:10px 0}.simulation-row .move-buttons{display:flex;gap:6px}
-      @media(max-width:700px){.simulation-row{grid-template-columns:1fr 1fr}.simulation-target,.simulation-row .move-buttons{grid-column:1/-1}}
       @media(min-width:1051px){.overview-grid .flow-stage{aspect-ratio:1000/600}.overview-grid .flow-house{left:29%;top:26%;width:54%}.overview-grid .flow-solar,.overview-grid .flow-grid{width:36%}.overview-grid .flow-battery{top:50%}}
       @media(max-width:1050px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.overview-grid{grid-template-columns:1fr}.overview-grid>.strategy{grid-column:1;grid-row:3}.overview-grid>.secondary{grid-row:2}.overview-grid>.quality-panel{grid-column:1;grid-row:4}}
       @media(max-width:600px){.home-diagnostic .source-item{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.kpi{padding:12px}.top-nav{margin:12px 0}.top-nav button{flex:none}.source-item{grid-template-columns:1fr}.source-item button{justify-self:start}}
@@ -411,7 +441,7 @@ export class EhomeEmsPanel extends BaseElement {
       const nav = this._node("nav", undefined, "top-nav"); nav.setAttribute("aria-label", this._t("Vues énergie", "Energy views"));
       const sections = [[this._t("Vue d’ensemble", "Overview"), "summary"], [this._t("Mes Appareils", "My Appliances"), "appliances"],
         [this._t("Stockage", "Storage"), "storage"], [this._t("Photovoltaïque", "Photovoltaic"), "photovoltaic"], [this._t("Usages", "Loads"), "usages"], [this._t("Historique", "History"), "history"],
-        [this._t("Aujourd’hui", "Today"), "today"], [this._t("Stratégie", "Strategy"), "strategy"], [this._t("Configuration", "Configuration"), "configuration"], [this._t("Alertes et Notifications", "Alerts and Notifications"), "alerts"]];
+        [this._t("Aujourd’hui", "Today"), "today"], [this._t("Configuration", "Configuration"), "configuration"], [this._t("Alertes et Notifications", "Alerts and Notifications"), "alerts"]];
       sections.forEach(([title], index) => {
         const button = this._button(title, () => { this._tab = index; this._render(); });
         if (index === this._tab) button.setAttribute("aria-current", "page");
@@ -419,9 +449,8 @@ export class EhomeEmsPanel extends BaseElement {
       });
       main.append(nav);
       if (this._tab === 0) main.append(this._overview(snapshot));
-      else if (this._tab === 7) main.append(this._strategy(snapshot.flow, true));
-      else if (this._tab === 8) main.append(this._configuration(snapshot));
-      else if (this._tab === 9) main.append(this._alerts());
+      else if (this._tab === 7) main.append(this._configuration(snapshot));
+      else if (this._tab === 8) main.append(this._alerts());
       else if (this._tab === 2) main.append(this._storage(snapshot));
       else if (this._tab === 3) main.append(this._photovoltaic(snapshot));
       else if (this._tab === 4 || this._tab === 1) main.append(this._loads(snapshot, this._tab === 1));
@@ -690,14 +719,14 @@ export class EhomeEmsPanel extends BaseElement {
   _routerHttpCard(config) {
     const root=this._node("section",undefined,"card router-card native-router"),native=config.router_native||{},entities=config.router_entities||{},selected=(native.actions||[]).find(a=>a.index===config.router_action);
     root.append(this._node("h2",config.name),this._node("p",this._t("F1ATB · connexion locale directe","F1ATB · direct local connection"),"note"));
-    const status=this._node("p",undefined,"note"),state=this._node("span");status.append(this._t("Action : ","Action: ")+(selected?.name||String(config.router_action??0))+" · ",state);root.append(status);
     root.append(this._heaterSummary(config));
-    for(const [key,fr,en] of [["opening","Ouverture de l’action","Action opening"],["force_minutes","Forçage restant (+ On / − Off)","Override remaining (+ On / − Off)"]])if(entities[key])root.append(this._metricTile(this._t(fr,en),entities[key],"mdi:white-balance-sunny","#ffa000"));
-    const meter=this._node("details");meter.append(this._node("summary",this._t("Mesures du routeur","Router measurements")));
-    meter.append(this._node("p",this._t("La seconde voie de mesure est globale au routeur. Elle n’est pas attribuée à cette action et n’est pas ajoutée au bilan Maison. Une ouverture n’est pas une mesure de puissance.","The second measurement channel belongs to the router. It is not assigned to this action or added to Home balance. Opening is not a power measurement."),"note"));
-    for(const [key,fr,en] of [["probe_power","Puissance mesurée · seconde voie","Measured power · second channel"],["probe_energy_total_kwh","Énergie cumulée · seconde voie","Lifetime energy · second channel"],["grid_import_power","Soutirage réseau","Grid import"],["grid_export_power","Injection réseau","Grid export"]])if(entities[key])meter.append(this._metricTile(this._t(fr,en),entities[key],"mdi:white-balance-sunny","#ffa000"));
-    for(let i=0;i<4;i++)if(entities["temperature_"+i])meter.append(this._metricTile(this._t("Température ","Temperature ")+i,entities["temperature_"+i],"mdi:water-boiler","#ffa000"));
-    this._flowUpdates.push(()=>{const value=this._hass?.states?.[entities.status]?.state;state.textContent=({auto:this._t("Automatique","Automatic"),forced_on:this._t("Marche forcée","Forced On"),forced_off:this._t("Arrêt forcé","Forced Off")})[value]||this._t("Indisponible ou action inactive","Unavailable or inactive action");});
+    const meter=this._node("details",undefined,"router-measurements");meter.append(this._node("summary",this._t("Mesures du routeur","Router measurements")));
+    for(const [entity,fr,en,icon] of [
+      [entities.force_minutes,"Forçage","Override","mdi:timer-outline"],
+      [config.router_water_max_temperature,"Température max de l’eau","Maximum water temperature","mdi:thermometer"],
+      [config.power,"Puissance du cumulus","Water-heater power","mdi:water-boiler"],
+      [config.router_surplus_entity,"Surplus envoyé","Routed solar surplus","mdi:white-balance-sunny"]
+    ])meter.append(this._metricTile(this._t(fr,en),entity,icon,"#ffa000"));
     root.append(meter);
 
     const link=this._node("a",this._t("Ouvrir la page du routeur","Open router page"));link.href=config.router_url?.includes("://")?config.router_url:"http://"+config.router_url;link.target="_blank";link.rel="noopener noreferrer";root.append(link);
@@ -756,7 +785,7 @@ export class EhomeEmsPanel extends BaseElement {
         summary.textContent=`${usages.length} `+this._t("appareils suivis","tracked devices")+` · ${counts.available} `+this._t("disponibles","available")+` · ${counts.unavailable} `+this._t("indisponibles","unavailable")+` · ${counts.unknown} `+this._t("inconnus","unknown");});
     }
     for(const u of usages) {
-      if(["solar_router","water_heater"].includes(u.kind)) { const card=u.kind==="solar_router"&&u.router_type==="f1atb"?this._routerCard(u):this._vessel(u,true);this._equipmentActions(card,u,appliances?"appliances":"usages");grid.append(card);continue; }
+      if(["solar_router","water_heater"].includes(u.kind)) { const card=u.kind==="solar_router"&&u.router_type==="f1atb"?this._routerCard(u):this._vessel(u,true);this._equipmentActions(card,u,appliances?"appliances":"usages");const ids=goalIdsForUsage(snapshot.settings,snapshot.bindings,u.id);if(ids.length)card.append(this._energyGoals(u,ids));grid.append(card);continue; }
       if(u.kind === "ev_charger") {const card=this._charger(u);this._equipmentActions(card,u,"usages");grid.append(card);continue;}
       const tile=this._metricTile(u.name,u.power,productIcon(u),this._tone(u.power));
       tile.classList.add("appliance-card");
@@ -935,7 +964,7 @@ export class EhomeEmsPanel extends BaseElement {
     quality.append(this._node("h2", this._t("Qualité des données", "Data quality")),
       this._node("p", flow.home_calculated ? this._t("Conso Maison : tous les usages inclus, calcul EMS.", "Home boundary: EMS calculated total.") :
         this._t("Conso Maison : le capteur existant doit inclure le cumulus, la borne et tous les usages.", "Home boundary: source boundary. Check whether the water heater is included."), "note"),
-      this._button(this._t("Vérifier les associations", "Check mappings"), () => { this._tab = 8; this._render(); }));
+      this._button(this._t("Vérifier les associations", "Check mappings"), () => { this._tab = 7; this._render(); }));
     const available = this._node("p", undefined, "note"); quality.append(available);
     this._flowUpdates.push(() => {
       const ids = Object.keys(snapshot.bindings || {});
@@ -966,10 +995,10 @@ export class EhomeEmsPanel extends BaseElement {
     if(this._hass?.user?.is_admin)root.append(this._button(this._t("Configurer Conso Maison","Configure Home consumption"),()=>this._settingsDialog("home")));
     return root;
   }
-  _strategy(flow, expanded = false) {
+  _strategy(flow) {
     const automatic=(this._snapshotData?.energy_goals||[]).filter(goal=>goal.mode==="auto").length;
     const panel = this._node("section", undefined, "card strategy");
-    panel.append(this._node("h2", this._t("Stratégie EMS", "EMS strategy")), this._node("span", automatic?this._t("Complément automatique autorisé","Automatic top-up permitted"):this._t("Observation", "Observation"), "observation"));
+    panel.append(this._node("h2", this._t("Situation énergétique", "Energy situation")), this._node("span", automatic?this._t("Complément automatique autorisé","Automatic top-up permitted"):this._t("Observation", "Observation"), "observation"));
     panel.append(this._node("h3", this._t("Situation actuelle", "Current situation")));
     const interpretation=this._node("p",undefined,"situation-comment");interpretation.setAttribute("aria-live","polite");panel.append(interpretation);
     this._flowUpdates.push(()=>{
@@ -982,28 +1011,16 @@ export class EhomeEmsPanel extends BaseElement {
       const phrases={incomplete:["Certaines mesures sont indisponibles : la situation ne peut pas être interprétée complètement.","Some readings are unavailable: the situation cannot be fully interpreted."],import:["Le réseau complète actuellement les besoins de votre installation.","The grid is currently supplementing your installation’s needs."],surplus:["Vous produisez plus que la maison ne consomme.","You are producing more than your home consumes."],solar:["Votre production solaire contribue aux besoins de la maison.","Solar production is contributing to your home’s needs."],no_solar:["La production solaire est faible ou nulle actuellement.","Solar production is currently low or zero."],water:["Le cumulus ou le circuit de routage suivi consomme de l’énergie.","The monitored water heater or routing circuit is consuming energy."],charge:["La batterie est en charge et stocke de l’énergie.","The battery is charging and storing energy."],discharge:["La batterie fournit de l’énergie à l’installation.","The battery is supplying energy to the installation."],export:["Une partie de l’énergie est également injectée sur le réseau.","Some energy is also being exported to the grid."]};
       interpretation.textContent=facts.map(f=>this._t(...phrases[f])).join(" ");
     });
-    panel.append(this._node("h3", this._t("Décisions et priorités", "Decisions and priorities")),
-      this._node("p", automatic?this._t("Complément automatique activé pour ","Automatic top-up enabled for ")+automatic+this._t(" objectif(s)."," goal(s)."):
-      this._t("Les objectifs en observation et les scénarios ne commandent aucun équipement.","Observation goals and scenarios do not command equipment."), "note"));
-    if (expanded) panel.append(this._energyGoals(),this._simulation());
-    else {
-      panel.append(this._node("h3", this._t("Priorités de simulation", "Simulation priorities")));
-      const active = (this._snapshotData?.simulation?.targets || []).filter(item => item.enabled);
-      const list = this._node("ol");
-      for (const item of active) list.append(this._node("li", item.name));
-      if (active.length) panel.append(list);
-      else panel.append(this._node("p", this._t("Aucun équipement inclus dans un scénario.", "No equipment included in a scenario."), "note"));
-      panel.append(this._button(this._t("Ouvrir Stratégie", "Open Strategy"), () => { this._tab = 7; this._render(); }));
-    }
+    panel.append(this._button(this._t("Ouvrir les usages", "Open loads"), () => { this._tab = 4; this._render(); }));
     panel.append(this._node("p", automatic?this._t("Seuls les objectifs explicitement activés peuvent commander leur routeur.","Only explicitly enabled goals may control their router."):this._t("Aucune commande automatique", "No automatic commands"), "note")); return panel;
   }
-  _energyGoals() {
+  _energyGoals(config, identifiers) {
     const root=this._node("section",undefined,"energy-goals"),snapshot=this._snapshotData;
-    root.append(this._node("h2",this._t("Objectif d’énergie avant une échéance","Energy target by a deadline")),
+    root.append(this._node("h2",this._t("Stratégie de chauffe du cumulus","Water-heater heating strategy")),
       this._node("p",this._t("Le cycle va de l’échéance de la veille à celle du jour : le solaire reçu avant minuit compte pour le matin suivant. Le complément réseau est limité au créneau autorisé. Un objectif en kWh ne mesure pas la chaleur restante.","The cycle runs from yesterday’s deadline to today’s: solar received before midnight counts towards the following morning. Grid top-up stays within its allowed window. A kWh target is not remaining heat."),"note"));
     const stateBox=this._node("div",undefined,"goal-results");stateBox.setAttribute("aria-live","polite");
     const reasons={lease_too_short:["Fin du créneau : aucun nouveau forçage","Window ending: no new override"],target_reached:["Objectif atteint","Target reached"],solar_priority:["Priorité au solaire","Solar priority"],waiting_window:["En attente du créneau autorisé","Waiting for allowed window"],complement_due:["Complément nécessaire maintenant","Top-up needed now"],insufficient_window:["Créneau insuffisant pour atteindre l’objectif","Window too short to reach target"],energy_unavailable:["Énergie du cycle indisponible","Cycle energy unavailable"],baseline_missing:["Référence de début de cycle absente dans History/Recorder","Cycle-start baseline missing from History/Recorder"],history_unavailable:["History/Recorder indisponible","History/Recorder unavailable"],counter_reset:["Baisse du compteur détectée : vérifier la source ; complément suspendu","Counter decrease detected: check source; top-up suspended"],stale_energy:["Compteur d’énergie trop ancien : complément suspendu","Energy counter too old: top-up suspended"],stale_energy_idle_confirmed:["Compteur stable · puissance au repos confirmée","Stable counter · idle power confirmed"],manual_full_due:["Full · complément en cours","Full · goal top-up in progress"],manual_timed_override:["Forçage manuel temporisé · automatique en pause","Timed manual override · automatic paused"],manual_override:["Commande manuelle prioritaire : cycle suspendu","Manual override takes priority: cycle suspended"],command_unconfirmed:["Commande non confirmée : vérifier puis réarmer","Unconfirmed command: check and re-arm"],runtime_unavailable:["Suivi interrompu : vérifier puis réarmer si nécessaire","Monitoring interrupted: check and re-arm if needed"],router_requires_full_opening:["Configurer la marche forcée du F1ATB à 100 %","Set F1ATB forced opening to 100%"],router_unavailable:["Routeur indisponible","Router unavailable"],router_already_managed:["Action déjà gérée par un autre objectif","Action already managed by another goal"],configuration_changed:["Configuration modifiée : rechargement nécessaire","Configuration changed: reload required"]};
-    const draw=values=>{stateBox.replaceChildren();for(const goal of values||[]){const card=this._node("div",undefined,"card"),label=reasons[goal.reason]||[goal.reason,goal.reason];card.append(this._node("h3",goal.name),this._node("p",(goal.mode==="auto"?this._t("Automatique","Automatic"):this._t("Observation","Observation"))+" · "+this._t(...label)));
+    const draw=values=>{stateBox.replaceChildren();for(const goal of (values||[]).filter(goal=>identifiers.includes(goal.id))){const card=this._node("div",undefined,"card"),label=reasons[goal.reason]||[goal.reason,goal.reason];card.append(this._node("h3",goal.name),this._node("p",(goal.mode==="auto"?this._t("Automatique","Automatic"):this._t("Observation","Observation"))+" · "+this._t(...label)));
       if(goal.goal_kwh!==undefined)card.append(this._node("p",this._t("Objectif : ","Target: ")+displayNumber(goal.goal_kwh,this._hass?.language)+" kWh · "+this._t("Reçu sur le cycle : ","Received this cycle: ")+(goal.consumed_kwh==null?this._t("Indisponible","Unavailable"):displayNumber(goal.consumed_kwh,this._hass?.language)+" kWh")));
       if(goal.weather_stage)card.append(this._node("p",this._t("Complément météo HC · objectif intermédiaire : ","Weather off-peak top-up · intermediate target: ")+displayNumber(goal.goal_kwh,this._hass?.language)+" kWh / "+displayNumber(goal.cycle_goal_kwh,this._hass?.language)+" kWh","note"));
       if(goal.manual_full)card.append(this._node("p",this._t("Mode Full : chauffe pilotée jusqu’à l’objectif du cycle ou à 07h.","Full mode: controlled heating until the cycle target or 07:00."),"note"));
@@ -1043,13 +1060,14 @@ export class EhomeEmsPanel extends BaseElement {
     root.append(this._button(this._t("Actualiser les objectifs","Refresh goals"),refresh));this._flowUpdates.push(()=>{if(Date.now()-last>=30000)refresh();});
     if(!this._hass?.user?.is_admin)return root;
     const usages=snapshot.settings?.usages||{},goals=snapshot.settings?.energy_goals||{},routers=Object.entries(usages).filter(([,u])=>u.kind==="solar_router"&&u.router_type==="f1atb"&&u.router_connection==="http"&&u.router_http_enabled);
-    for(const [id,usage] of Object.entries(usages).filter(([,u])=>["water_heater","solar_router"].includes(u.kind))){
+    for(const id of identifiers){
+      const usage={...usages[id],name:config.name};
       const existing=goals[id],details=this._node("details",undefined,"router-settings goal-editor");details.append(this._node("summary",this._t("Configurer l’objectif · ","Configure goal · ")+usage.name));
       const form=this._node("form",undefined,"settings-form"),controls={};form.addEventListener("submit",e=>e.preventDefault());
       const add=(key,fr,en,type,value,options)=>{const row=this._node("label",this._t(fr,en)),input=this._node(options?"select":"input");if(options){for(const [v,text] of options){const o=this._node("option",text);o.value=v;input.append(o);}}else input.type=type;input.setAttribute("aria-label",this._t(fr,en)+" · "+usage.name);input.value=existing?.[key]??value;if(type==="checkbox")input.checked=!!existing?.[key];controls[key]=input;row.append(input);form.append(row);return input;};
       add("mode","Mode de l’objectif","Goal mode","text","observe",[["observe",this._t("Observation · aucune commande","Observation · no commands")],["auto",this._t("Complément automatique autorisé","Automatic top-up permitted")]]);
       for(const [key,fr,en,value,min,max,step] of [["goal_kwh","Objectif du cycle (kWh)","Cycle target (kWh)",usage.daily_energy_goal_kwh||3,.01,100,.01],["nominal_power_w","Puissance de chauffe à pleine ouverture (W)","Heating power at full opening (W)",1800,100,15000,1],["margin_minutes","Marge de démarrage (minutes)","Start margin (minutes)",5,0,120,1]]){const i=add(key,fr,en,"number",value);Object.assign(i,{min,max,step,required:true});}
-      for(const [key,fr,en,value] of [["deadline","Eau prête à","Water ready by","07:00"],["window_start","Début du complément autorisé","Allowed top-up starts","01:00"],["window_end","Fin du complément autorisé","Allowed top-up ends","07:00"]]){const i=add(key,fr,en,"time",value);i.required=true;}
+      for(const [key,fr,en,value] of [["deadline","Eau prête à","Water ready by","07:00"],["window_start","Début du complément HC de nuit","Night off-peak top-up starts","01:00"],["window_end","Fin du complément HC de nuit","Night off-peak top-up ends","07:00"]]){const i=add(key,fr,en,"time",value);i.required=true;}
       const energyOptions=[["",this._t("Choisir le compteur du cumulus","Choose water-heater counter")],...Object.entries(this._hass.states||{}).filter(([entity,state])=>entity.startsWith("sensor.")&&["Wh","kWh"].includes(state.attributes?.unit_of_measurement)).map(([entity,state])=>[entity,(state.attributes?.friendly_name||entity)+" · "+entity])];
       const e=add("energy_entity","Compteur cumulé dédié au cumulus","Dedicated cumulative water-heater counter","text",usage.energy_period==="total"?snapshot.bindings?.[usage.energy]?.source||usage.energy||"":"");e.required=true;this._entityPicker(e.parentElement,e,energyOptions.filter(([id])=>id),()=>usage.name);
       add("counter_confirmed","Je confirme que ce compteur est cumulatif et ne se remet pas à zéro à minuit","I confirm this is a lifetime counter with no midnight reset","checkbox",false);
@@ -1060,7 +1078,7 @@ export class EhomeEmsPanel extends BaseElement {
       add("weather_entity","Entité de prévision météo","Weather forecast entity","text","",weatherOptions);
       for(const [key,fr,en,value] of [["weather_window_start","Début du créneau météo HC","Weather off-peak window starts","12:30"],["weather_window_end","Fin du créneau météo HC","Weather off-peak window ends","14:30"]])add(key,fr,en,"time",value);
       const fraction=add("weather_fraction","Fraction minimale de l’objectif en cas de mauvais temps (0,5 = 50 %)","Minimum target fraction on poor weather (0.5 = 50%)","number",0.5);Object.assign(fraction,{min:"0.01",max:"1",step:"0.01"});
-      form.append(this._node("p",this._t("Sur prévision horaire de pluie ou ciel couvert, viser la fraction choisie pendant ce créneau. Le complément nocturne vise toujours l’objectif total. Sans prévision exploitable, aucun complément météo.","On hourly forecast of rain or overcast skies, target the selected fraction during this window. Night top-up still targets the full cycle. No forecast means no weather-triggered heating."),"note"));
+      form.append(this._node("p",this._t("Sur prévision horaire de pluie ou ciel couvert, viser la fraction choisie pendant ce créneau. Le complément HC de nuit vise toujours l’objectif total. Sans prévision exploitable, aucun complément météo.","On hourly forecast of rain or overcast skies, target the selected fraction during this window. Night off-peak top-up still targets the full cycle. No forecast means no weather-triggered heating."),"note"));
 
       add("router_usage","Routeur F1ATB HTTP à commander","F1ATB HTTP router to control","text",routers.length===1?routers[0][0]:"",[["",this._t("Non associé · observation seulement","Not mapped · observation only")],...routers.map(([key,u])=>[key,u.name])]);
       form.append(this._node("p",this._t("L’activation du mode automatique autorise de vrais compléments réseau dans ce créneau. Choisir le compteur du seul cumulus. L’ouverture de marche forcée F1ATB doit être à 100 %. Une seule échéance par cycle ; le thermostat et les protections restent ceux du cumulus.","Enabling automatic mode permits real grid top-ups within this window. Choose the water-heater-only counter. F1ATB forced opening must be 100%. One deadline per cycle; thermostat and protections remain with the water heater."),"note"));
@@ -1071,115 +1089,6 @@ export class EhomeEmsPanel extends BaseElement {
       details.append(form,feedback);root.append(details);
     }
     return root;
-  }
-  _simulationResult(result) {
-    const root = this._node("div", undefined, "scenario-result");
-    root.append(this._node("strong", this._t("Scénario hypothétique · aucune commande", "Hypothetical scenario · no commands")),
-      this._node("p", this._t("Budget : ", "Budget: ") + result.budget_w + " W · " + this._t("Alloué : ", "Allocated: ") + result.allocated_w + " W · " + this._t("Non alloué : ", "Unallocated: ") + result.remaining_w + " W"));
-    const reasons = {
-      disabled: this._t("Exclu du scénario", "Excluded from scenario"),
-      budget_exhausted: this._t("Budget épuisé par les priorités précédentes", "Budget exhausted by earlier priorities"),
-      below_minimum: this._t("Budget restant inférieur au minimum déclaré", "Remaining budget below declared minimum"),
-      ceiling_reached: this._t("Plafond déclaré atteint", "Declared ceiling reached"),
-      allocated: this._t("Allocation dans les limites déclarées", "Allocation within declared limits"),
-    };
-    for (const item of result.targets || []) {
-      const row = this._node("div", undefined, "row");
-      row.append(this._node("span", item.name), this._node("span", item.allocated_w + " W", "value"),
-        this._node("span", reasons[item.reason] || item.reason, "note"),
-        this._node("span", this._t("Minimum : ", "Minimum: ") + item.min_w + " W · " + this._t("Plafond : ", "Ceiling: ") + item.max_w + " W", "note")); root.append(row);
-    }
-    return root;
-  }
-  _simulation() {
-    const root = this._node("section", undefined, "simulation");
-    root.append(this._node("h2", this._t("Priorités et simulation manuelle", "Priorities and manual simulation")),
-      this._node("p", this._t("Répartissez un budget hypothétique selon des limites que vous déclarez. Ce budget n’est pas déduit de l’injection réseau. Les plafonds ne constituent pas des capacités matérielles vérifiées.",
-        "Allocate a hypothetical budget using limits you declare. This budget is not inferred from grid export. Ceilings are not verified hardware capabilities."), "note"),
-      this._node("p", this._t("Cette simulation ne tient pas encore compte du SOC, des échéances, des pertes, des régulations natives ou de la fraîcheur des mesures. Ce n’est pas une consigne à appliquer au matériel.",
-        "This simulation does not yet account for SOC, deadlines, losses, native regulation or reading freshness. It is not a setpoint to apply to hardware."), "note"),
-      this._node("p", this._t("Les allocations ne s’ajoutent pas aux consommations en cours. Aucune puissance mesurée n’est automatiquement ajoutée ou retranchée au budget saisi.",
-        "Allocations do not add to current consumption. No measured power is automatically added to or subtracted from the entered budget."), "note"));
-    const snapshot = this._snapshotData;
-    const targets = structuredClone(snapshot.simulation?.targets || []);
-    if (!targets.length) {
-      root.append(this._node("p", this._t("Ajoutez un usage ou une batterie active AC dans Configuration pour préparer un scénario. Les batteries de secours et DC sont exclues de cette première simulation.",
-        "Add a load or an active AC battery in Configuration to prepare a scenario. Backup and DC batteries are excluded from this first simulation."), "note")); return root;
-    }
-    let dirty = false, run;
-    const status = this._node("p", "", "note"); status.setAttribute("role", "status");
-    const editor = this._node("div", undefined, "simulation-editor");
-    const markDirty = () => { dirty = true; if (run) run.disabled = true; status.textContent = this._t("Paramètres modifiés : enregistrez avant de simuler.", "Settings changed: save before simulating."); };
-    const editable = !!this._hass?.user?.is_admin;
-    const draw = () => {
-      editor.replaceChildren();
-      targets.forEach((target, index) => {
-        const row = this._node("div", undefined, "simulation-row");
-        const name = this._node("label", undefined, "simulation-target");
-        const enabled = this._node("input"); enabled.type = "checkbox"; enabled.checked = target.enabled; enabled.disabled = !editable;
-        enabled.setAttribute("aria-label", this._t("Inclure ", "Include ") + target.name);
-        enabled.addEventListener("change", () => { target.enabled = enabled.checked; markDirty(); });
-        name.append(enabled, this._node("strong", ` ${index + 1}. ${target.name}`)); row.append(name);
-        for (const [key, title] of [["min_w", this._t("Minimum (W)", "Minimum (W)")], ["max_w", this._t("Plafond (W)", "Ceiling (W)")]]) {
-          const label = this._node("label", title), input = this._node("input");
-          input.type = "number"; input.min = 0; input.max = 1000000; input.step = 1; input.required = true;
-          input.value = target[key]; input.disabled = !editable;
-          input.setAttribute("aria-label", title + " · " + target.name);
-          input.addEventListener("input", () => { target[key] = Number(input.value); markDirty(); }); label.append(input); row.append(label);
-        }
-        if (editable) {
-          const moves = this._node("div", undefined, "move-buttons");
-          for (const [delta, title] of [[-1, this._t("Monter", "Move up")], [1, this._t("Descendre", "Move down")]]) {
-            const button = this._button(title, () => { [targets[index], targets[index + delta]] = [targets[index + delta], targets[index]]; markDirty(); draw(); });
-            button.disabled = index + delta < 0 || index + delta >= targets.length;
-            button.setAttribute("aria-label", title + " · " + target.name); moves.append(button);
-          }
-          row.append(moves);
-        }
-        editor.append(row);
-      });
-    };
-    draw(); root.append(editor, status);
-    if (editable) {
-      const save = this._button(this._t("Enregistrer les priorités de simulation", "Save simulation priorities"), async () => {
-        if (![...editor.querySelectorAll("input[type=number]")].every(input => input.reportValidity())) return;
-        save.disabled = true; editor.inert = true; if (run) run.disabled = true;
-        try {
-          await this._hass.callWS({type:"ehome_ems/save_simulation", entry_id:this._panel.config.entry_id, revision:snapshot.revision,
-            targets:targets.map(({id, enabled, min_w, max_w}) => ({id, enabled, min_w, max_w}))});
-          await this._load(); this._message.textContent = this._t("Priorités de simulation enregistrées. Aucun équipement modifié.", "Simulation priorities saved. No equipment changed.");
-        } catch (error) {
-          status.textContent = error.code === "conflict" || error.code === "targets_changed" ? this._t("La configuration a changé. Actualisez avant de réessayer.", "Configuration changed. Refresh before retrying.") :
-            this._t("Paramètres refusés : minimum ≤ plafond, plafond positif pour un équipement inclus, valeurs entières entre 0 et 1 000 000 W.", "Settings rejected: minimum ≤ ceiling, positive ceiling for included equipment, integer values from 0 to 1,000,000 W.");
-        } finally { editor.inert = false; save.disabled = false; if (run) run.disabled = dirty; }
-      }); root.append(save);
-    }
-    const budgetLabel = this._node("label", this._t("Budget hypothétique à répartir (W)", "Hypothetical budget to allocate (W)"), "scenario-budget");
-    const budget = this._node("input"); budget.type = "number"; budget.min = 0; budget.max = 1000000; budget.step = 1; budget.required = true;
-    budget.placeholder = this._t("Exemple : 1500", "Example: 1500"); budget.setAttribute("aria-label", budgetLabel.textContent); budgetLabel.append(budget); root.append(budgetLabel);
-    const resultBox = this._node("div"); resultBox.setAttribute("aria-live", "polite");
-    const history = this._node("div", undefined, "scenario-history");
-    const drawHistory = () => {
-      history.replaceChildren(this._node("h3", this._t("Journal des scénarios manuels", "Manual scenario journal")),
-        this._node("p", this._t("20 résultats maximum en mémoire, perdus au redémarrage de Home Assistant. Ce journal contient des simulations, pas des décisions exécutées.",
-          "Up to 20 results in memory, lost when Home Assistant restarts. This journal contains simulations, not executed decisions."), "note"));
-      for (const result of [...(this._snapshotData.simulation_history || [])].reverse()) {
-        const item = this._node("details"); item.append(this._node("summary", new Date(result.created_at).toLocaleString(this._hass?.language || "fr", {timeZone:this._hass?.config?.time_zone}) + " · " + result.budget_w + " W"), this._simulationResult(result)); history.append(item);
-      }
-    };
-    drawHistory();
-    run = this._button(this._t("Simuler ce budget", "Simulate this budget"), async () => {
-      if (dirty || !budget.reportValidity()) return;
-      run.disabled = true;
-      try {
-        const result = await this._hass.callWS({type:"ehome_ems/simulate", entry_id:this._panel.config.entry_id, revision:this._snapshotData.revision, budget_w:Number(budget.value)});
-        resultBox.replaceChildren(this._simulationResult(result));
-        this._snapshotData.simulation_history = [...(this._snapshotData.simulation_history || []), result].slice(-20); drawHistory();
-        status.textContent = this._t("Scénario calculé, aucune commande envoyée.", "Scenario calculated, no commands sent.");
-      } catch (error) { status.textContent = error.code === "conflict" ? this._t("La configuration a changé. Actualisez avant de simuler.", "Configuration changed. Refresh before simulating.") : this._t("Simulation impossible. Vérifiez le budget et les paramètres enregistrés.", "Simulation failed. Check the budget and saved settings."); }
-      finally { run.disabled = dirty; }
-    });
-    root.append(run, resultBox, history); return root;
   }
   _dailyRatios(snapshot) {
     const root=this._node("section",undefined,"daily-ratios"),grid=this._node("div",undefined,"ratios");
@@ -1256,7 +1165,7 @@ export class EhomeEmsPanel extends BaseElement {
       if(type==="number"){input.step=key==="home_max_age_seconds"?"1":"any";input.min="0";}
       if(key==="name"){input.required=true;input.maxLength=80;}
       if(units){const list=this._node("datalist");list.id="sources-"+key;input.autocomplete="off";
-        for(const [id,state] of Object.entries(this._hass?.states||{}))if((key==="status"?["sensor","binary_sensor","switch","select"].includes(id.split(".")[0]):id.startsWith("sensor.")||(section==="usages"&&key==="temperature"&&id.startsWith("input_number."))) && (!units.length||units.includes(state.attributes?.unit_of_measurement)) && !this._snapshotData?.bindings?.[id]){
+        for(const [id,state] of Object.entries(this._hass?.states||{}))if((key==="status"?["sensor","binary_sensor","switch","select"].includes(id.split(".")[0]):id.startsWith("sensor.")||(section==="usages"&&["temperature","router_water_max_temperature"].includes(key)&&id.startsWith("input_number."))) && (!units.length||units.includes(state.attributes?.unit_of_measurement)) && !this._snapshotData?.bindings?.[id]){
           const option=this._node("option");option.value=id;option.label=state.attributes?.friendly_name||id;list.append(option);
         }label.append(list);}
       label.append(input);if(units)this._entityPicker(label,input,[...label.querySelectorAll("datalist option")].map(o=>[o.value,o.label]),null,!units.includes("°C")&&!units.includes("%"));form.append(label);controls[key]=input;return input;
@@ -1288,6 +1197,9 @@ export class EhomeEmsPanel extends BaseElement {
           const discoverFeedback=this._node("p",undefined,"note");discoverFeedback.setAttribute("role","status");
           const discover=this._button(this._t("Lire le routeur et ses actions","Read router and actions"),async()=>{discover.disabled=true;try{const data=await this._hass.callWS({type:"ehome_ems/router_discover",host:controls.router_url.value.trim()});const previous=actionSelect.value;actionSelect.replaceChildren();for(const a of data.actions){const o=this._node("option",a.index+" · "+a.name+(a.mode===0?this._t(" (inactive)"," (inactive)"):""));o.value=a.index;actionSelect.append(o);}if([...actionSelect.options].some(o=>o.value===previous))actionSelect.value=previous;discoverFeedback.textContent=this._t("Actions lues. Aucune commande envoyée.","Actions read. No command sent.");}catch(error){discoverFeedback.textContent=this._t("Lecture impossible : vérifiez l’adresse et l’accès depuis HA. ","Read failed: check address and access from HA. ")+(error.code||"");}finally{discover.disabled=false;}});
           form.append(discover,discoverFeedback);controls.router_discover_button=discover;
+          source("router_water_max_temperature","Température max de l’eau · source dédiée","Maximum water temperature · dedicated source",["°C","°F"]);
+          source("router_surplus_entity","Surplus envoyé · source solaire dédiée","Routed surplus · dedicated solar source",["W","kW","Wh","kWh"]);
+          form.append(this._node("p",this._t("Associer le maximum d’eau mesuré et un capteur de surplus solaire réellement envoyé au cumulus (W ou Wh/kWh). La consommation totale du cumulus inclut les compléments réseau et ne permet pas de déduire ce surplus.","Map the measured water maximum and an actual solar-surplus sensor routed to the heater (W or Wh/kWh). Total heater consumption includes grid top-ups and cannot establish that surplus."),"note"));
           add("router_output","Sortie F1ATB","F1ATB output","select",[["ssr","SSR"],["triac","Triac"],["pwm","PWM"]],null,current.router_output||"ssr");
           add("router_url","Adresse IP ou URL du routeur","Router IP address or URL","text");add("router_mqtt_topic","Topic MQTT exact : nom routeur/nom action","Exact MQTT topic: router name/action name");
           add("router_protocol_confirmed","Je confirme le protocole F1ATB V15+ et la souscription au forçage MQTT activée sur le routeur","I confirm F1ATB V15+ protocol and enabled MQTT forcing subscription","checkbox");
@@ -1360,7 +1272,7 @@ export class EhomeEmsPanel extends BaseElement {
       const syncRouter=()=>{const router=controls.kind.value==="solar_router",f1atb=router&&controls.router_type.value==="f1atb",http=f1atb&&controls.router_connection.value==="http";
         controls.router_type.closest("label").hidden=!router;
         for(const key of ["router_connection","router_url"])controls[key].closest("label").hidden=!f1atb;
-        for(const key of ["router_action","router_http_enabled"])controls[key].closest("label").hidden=!http;
+        for(const key of ["router_action","router_http_enabled","router_water_max_temperature","router_surplus_entity"])controls[key].closest("label").hidden=!http;
         controls.router_discover_button.hidden=!http;
         for(const key of ["router_output","router_mqtt_topic","router_mqtt_enabled","router_protocol_confirmed"])controls[key].closest("label").hidden=!f1atb||http;
         if(!f1atb){controls.router_mqtt_enabled.checked=false;controls.router_http_enabled.checked=false;}
@@ -1378,7 +1290,7 @@ export class EhomeEmsPanel extends BaseElement {
         await this._hass.callWS({type:"ehome_ems/manage_settings",entry_id:this._panel.config.entry_id,revision,section,action:remove?"remove":"save",identifier,values});
         this._settingsRetries=5;dialog.close();await this._load();this._message.textContent=this._t("Configuration enregistrée. Aucune commande envoyée.","Settings saved. No device commands sent.");
       }catch(error){message.textContent=error.code==="conflict"?this._t("La configuration a changé. Annulez et actualisez avant de réessayer.","Configuration changed. Cancel and refresh before retrying."):
-        this._t("Réglages refusés : vérifier sources, unités, doublons et périmètre maison. ","Settings rejected: check sources, units, duplicates and home boundary. ")+(error.message||error.code||"");
+        this._t("Réglages refusés : vérifier sources, unités, doublons et périmètre maison. ","Settings rejected: check sources, units, duplicates and home boundary. ")+describeSettingsError(error.message||error.code||"",settings,this._hass?.language?.startsWith("fr")!==false);
         if(String(error.message).includes("cumulative_energy"))message.textContent+=this._t(" Ce capteur est classé cumulé dans HA. S’il s’agit bien du stock restant, cochez la confirmation dédiée."," HA classifies this as a cumulative counter. If it is truly remaining stock, check the dedicated confirmation.");
         if(String(error.message).includes("exceeds_capacity"))message.textContent+=this._t(" Le stock dépasse la capacité déclarée : vérifiez la valeur, l’unité et la capacité."," Stock exceeds declared capacity: check value, unit and capacity.");}
       finally{save.disabled=false;form.inert=false;}

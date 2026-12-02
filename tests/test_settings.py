@@ -161,3 +161,34 @@ class SettingsTests(TestCase):
         for invalid in (True, -1, 101, float('nan'), float('inf')):
             with self.assertRaises(settings.SettingsError):
                 self.save('batteries', {**battery, 'backup_reserve_percent': invalid}, result['identifier'])
+
+    def test_missing_other_device_does_not_block_period_edit(self):
+        data={'name':'Fridge','power':'sensor.fridge','energy':'sensor.fridge_day','included_in_home':True,'energy_period':'today'}
+        target=self.save('appliances',data)['identifier']
+        self.entry.options['usages']['old']={'name':'Old device','kind':'appliance','power':'sensor.deleted','energy':'sensor.deleted_energy','control_entity':'switch.deleted','control_enabled':True,'included_in_home':True}
+        old=dict(self.entry.options['usages']['old'])
+        self.save('appliances',{**data,'energy_period':'total'},target)
+        self.assertEqual(self.entry.options['usages'][target]['energy_period'],'total')
+        self.assertEqual(self.entry.options['usages']['old'],old)
+        with self.assertRaises(settings.SettingsError):
+            self.save('appliances',old,'old')
+        with self.assertRaises(settings.SettingsError):
+            self.save('appliances',{**data,'power':'sensor.new_missing'},target)
+        with self.assertRaises(settings.SettingsError):
+            self.save('appliances',{**data,'power':'sensor.home'},target)
+
+    def test_router_dedicated_measurements_validate_sources_and_units(self):
+        self.states['input_number.water_max']=state('58','°C')
+        self.states['sensor.solar_routed']=state('350','W')
+        values={'name':'Router','kind':'solar_router','power':'sensor.other','included_in_home':True,
+                'router_water_max_temperature':'input_number.water_max','router_surplus_entity':'sensor.solar_routed'}
+        identifier=self.save('usages',values)['identifier']
+        self.assertEqual(self.entry.options['usages'][identifier]['router_surplus_entity'],'sensor.solar_routed')
+        self.assertEqual(self.entry.options['usages'][identifier]['router_water_max_temperature'],'input_number.water_max')
+        for unit in ('W','kW','Wh','kWh'):
+            self.states['sensor.solar_routed'].attributes['unit_of_measurement']=unit
+            self.save('usages',values,identifier)
+        self.states['sensor.solar_routed'].attributes['unit_of_measurement']='°C'
+        with self.assertRaises(settings.SettingsError):self.save('usages',values,identifier)
+        with self.assertRaises(settings.SettingsError):self.save('usages',{**values,'router_water_max_temperature':'sensor.fridge'},identifier)
+        with self.assertRaises(settings.SettingsError):self.save('usages',{**values,'router_surplus_entity':'sensor.missing'},identifier)

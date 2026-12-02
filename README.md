@@ -6,7 +6,7 @@
 
 Une intégration Home Assistant pour comprendre la production solaire, la consommation réelle de la maison, les échanges réseau, le stockage et les appareils. Elle utilise les entités déjà présentes dans HA et fournit son panneau sans YAML à recopier.
 
-**[Version 0.2.20](https://github.com/eHomeLabs/ehome-ems/releases/tag/v0.2.20)** — Énergie quotidienne des appareils et bornes : compteurs stables et coût du jour. [Détails et mise à jour](docs/RELEASE_0_2_20.md).
+**[Version 0.2.21](https://github.com/eHomeLabs/ehome-ems/releases/tag/v0.2.21)** — Chauffe du cumulus dans Usages, mesures du routeur regroupées et corrections d’enregistrement. [Détails et mise à jour](docs/RELEASE_0_2_21.md).
 
 [Installer](docs/INSTALLATION.md) · [Wiki illustré](docs/wiki/Home.md) · [Conso Maison](docs/CONSOMMATION_MAISON.md) · [Changelog](CHANGELOG.md) · [Feuille de route](docs/ROADMAP.md)
 
@@ -80,7 +80,7 @@ Les raccourcis ouvrent directement chaque groupe de réglages. Les mesures valid
 
 ## Installation et mises à jour
 
-Home Assistant **2026.9.1 minimum**. Ajouter `https://github.com/eHomeLabs/ehome-ems` comme dépôt personnalisé HACS / Marketplace, catégorie **Intégration**, puis installer **0.2.11**. L'installation par dépôt personnalisé ne signifie pas validation officielle au catalogue.
+Home Assistant **2026.9.1 minimum**. Ajouter `https://github.com/eHomeLabs/ehome-ems` comme dépôt personnalisé HACS / Marketplace, catégorie **Intégration**, puis installer **0.2.21**. L'installation par dépôt personnalisé ne signifie pas validation officielle au catalogue.
 
 **Première installation ou nouveau code Python :** redémarrer Home Assistant Core, puis ajouter l'intégration ou recharger le navigateur après mise à jour. **Réglages courants :** enregistrer suffit, sans redémarrage global. Recharger seulement l'entrée ne remplace pas les modules Python déjà chargés.
 
@@ -94,11 +94,11 @@ Depuis la b15, conserver l'entrée et ses associations. Aucun serveur supplémen
 | 2 | Mes Appareils |
 | 3 | Stockage |
 | 4 | Photovoltaïque |
-| 5 | Usages |
+| 5 | Usages · stratégie de chauffe du cumulus |
 | 6 | Historique |
 | 7 | Aujourd'hui |
-| 8 | Stratégie |
-| 9 | Configuration |
+| 8 | Configuration |
+| 9 | Alertes et Notifications |
 
 | Disponible en 0.2.11 | Suite du projet |
 | --- | --- |
@@ -154,4 +154,4 @@ Le profil F1ATB dans Usages propose une connexion **HTTP local direct**, sans in
 
 ## Objectif énergétique avant une échéance
 
-Stratégie propose un objectif par cycle (kWh), une heure d’échéance et un créneau de complément réseau. Le manque et le temps de chauffe sont calculés depuis le compteur cumulé du cumulus, en conservant l’énergie reçue avant minuit. L’observation ne commande rien ; un mode automatique F1ATB HTTP peut être activé explicitement, avec des forçages courts et un retour Auto à l’objectif. Cette évolution est incluse dans la version 0.2.11. [Fonctionnement, limites et tests](docs/OBJECTIFS_ENERGIE.md).
+Dans **Usages → fiche du cumulus → Stratégie de chauffe du cumulus**, configurez un objectif par cycle (kWh), une heure d’échéance et un créneau de complément réseau. Le manque et le temps de chauffe sont calculés depuis le compteur cumulé du cumulus, en conservant l’énergie reçue avant minuit. L’observation ne commande rien ; un mode automatique F1ATB HTTP peut être activé explicitement, avec des forçages courts et un retour Auto à l’objectif. Cette évolution est incluse dans la version 0.2.11. [Fonctionnement, limites et tests](docs/OBJECTIFS_ENERGIE.md).

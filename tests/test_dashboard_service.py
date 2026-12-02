@@ -103,6 +103,15 @@ class DashboardServiceTests(IsolatedAsyncioTestCase):
         self.assertEqual(result["flow"]["usages"][0]["power"], "sensor.renamed")
         self.assertNotIn("sensor.raw_heater", str(result["flow"]))
 
+    async def test_router_measurement_sources_are_exposed_without_changing_power(self):
+        self.entry.options = {"usages": {"r": {"name": "Router", "kind": "solar_router",
+            "router_water_max_temperature": "input_number.demo_water_max",
+            "router_surplus_entity": "sensor.demo_routed"}}}
+        result = await self.handler(SimpleNamespace(data={}))
+        item = result["flow"]["usages"][0]
+        self.assertEqual(item["router_water_max_temperature"], "input_number.demo_water_max")
+        self.assertEqual(item["router_surplus_entity"], "sensor.demo_routed")
+
     async def test_display_scale_and_language_schema(self):
         schema = self.settings["schema"]
         self.assertEqual(schema({"max_power_w": 5000})["max_power_w"], 5000)

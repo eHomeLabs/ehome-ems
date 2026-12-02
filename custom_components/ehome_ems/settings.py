@@ -21,7 +21,8 @@ def update_settings(hass, entry, section, action, values, identifier, revision):
         raise SettingsError("conflict")
     if not isinstance(values, dict) or action not in ("save", "remove"):
         raise SettingsError("invalid_settings")
-    candidate = deepcopy(dict(entry.options or entry.data))
+    original = dict(entry.options or entry.data)
+    candidate = deepcopy(original)
     try:
         if section in ("batteries", "usages", "appliances", "photovoltaic"):
             collection = "batteries" if section == "batteries" else "photovoltaic" if section == "photovoltaic" else "usages"
@@ -116,7 +117,18 @@ def update_settings(hass, entry, section, action, values, identifier, revision):
             raise SettingsError("invalid_source")
     validator = PowerWizard()
     validator.hass = hass
-    if errors := validator._errors(candidate):
+    errors = validator._errors(candidate)
+    # Ignore only pre-existing missing sources outside the edited scope.
+    # New errors (including duplicate sources) and all target errors still block.
+    previous_errors = validator._errors(original)
+    if section in ("batteries", "usages", "appliances", "photovoltaic"):
+        prefix = f"{collection}.{identifier}."
+        in_scope = lambda field: field.startswith(prefix)
+    else:
+        in_scope = lambda field: field in allowed or (section == "daily" and field.startswith("daily."))
+    errors = {field: reason for field, reason in errors.items()
+              if in_scope(field) or reason != "missing_source" or previous_errors.get(field) != reason}
+    if errors:
         raise SettingsError("invalid_sources", errors)
     if candidate.get("home_power_mode") == "calculated":
         _, reason = home_sources(candidate)
