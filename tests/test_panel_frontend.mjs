@@ -201,3 +201,43 @@ test("saved router goals move to matching heater card without changing IDs", asy
   assert.deepEqual(goalIdsForUsage(settings,bindings,"r2"),["r2"]);
   assert.equal(settings.energy_goals.r.energy_entity,"sensor.total");
 });
+
+test("PV energy survives offline inverters from today's history with timestamps", async () => {
+  const {photovoltaicEnergy}=await import("../custom_components/ehome_ems/frontend/ehome-panel.mjs");
+  const start=Date.parse("2026-12-02T00:00:00Z"),now=start+19*3600000;
+  const row=(hours,state,unit)=>({entity_id:"sensor.pv",state:String(state),last_updated:new Date(start+hours*3600000).toISOString(),...(unit?{attributes:{unit_of_measurement:unit}}:{})});
+  const records=[row(0,1000000,"Wh"),row(8,1000500),row(16,1002100),row(17,"unavailable")];
+  for(const unavailable of [undefined,{state:"unavailable",attributes:{unit_of_measurement:"Wh"}},{state:"unknown"}]){
+    const result=photovoltaicEnergy({energy_period:"total"},unavailable,records,start,now);
+    assert.equal(result.daily_kwh,2.1);assert.equal(result.total_kwh,1002.1);
+    assert.equal(result.retained,true);assert.equal(result.measured_at,start+16*3600000);
+  }
+  const online=photovoltaicEnergy({energy_period:"total"},{state:"1002200",attributes:{unit_of_measurement:"Wh"}},records,start,now);
+  assert.equal(online.daily_kwh,2.2);assert.equal(online.retained,false);
+});
+test("PV history does not invent a baseline, previous-day production or missing energy", async () => {
+  const {photovoltaicEnergy}=await import("../custom_components/ehome_ems/frontend/ehome-panel.mjs");
+  const start=Date.parse("2026-12-02T00:00:00Z"),now=start+19*3600000;
+  const record=(hours,value)=>({state:String(value),attributes:{unit_of_measurement:"kWh"},last_changed:new Date(start+hours*3600000).toISOString()});
+  assert.equal(photovoltaicEnergy({energy_period:"total"},null,[record(8,1001)],start,now).daily_kwh,null);
+  assert.equal(photovoltaicEnergy({energy_period:"today"},null,[record(-1,2.1)],start,now).daily_kwh,null);
+  assert.equal(photovoltaicEnergy({energy_period:"total"},null,[record(-1,1002)],start,now).total_kwh,1002);
+  assert.equal(photovoltaicEnergy({energy_period:"today"},null,[record(16,2.1)],start,now).daily_kwh,2.1);
+  assert.equal(photovoltaicEnergy({energy_period:"total"},null,[],start,now).daily_kwh,null);
+  assert.equal(photovoltaicEnergy({energy_period:"total"},null,[record(20,1002)],start,now).total_kwh,null);
+  assert.equal(photovoltaicEnergy({energy_period:"session"},null,[record(16,2.1)],start,now).daily_kwh,null);
+  const stale={state:"2.1",attributes:{unit_of_measurement:"kWh"},last_updated:new Date(start-3600000).toISOString()};
+  assert.equal(photovoltaicEnergy({energy_period:"today"},stale,[],start,now).daily_kwh,null);
+});
+
+test("PV midnight offline reference is explicitly an estimate and never feeds appliance energy", async () => {
+  const {photovoltaicEnergy,dailyEnergy}=await import("../custom_components/ehome_ems/frontend/ehome-panel.mjs");
+  const start=Date.parse("2026-12-02T00:00:00Z"),now=start+19*3600000;
+  const row=(hours,value)=>({state:String(value),attributes:{unit_of_measurement:"kWh"},last_changed:new Date(start+hours*3600000).toISOString()});
+  const history=[row(-8,1000),row(-7,"unavailable"),row(16,1002),row(17,"unavailable")];
+  const pv=photovoltaicEnergy({energy_period:"total"},null,history,start,now);
+  assert.equal(pv.daily_kwh,2);assert.equal(pv.total_kwh,1002);assert.equal(pv.estimated,true);
+  assert.equal(pv.reference_at,start-8*3600000);
+  assert.equal(dailyEnergy({energy_period:"total"},{state:"unavailable",attributes:{unit_of_measurement:"kWh"}},history,start,now),null);
+  assert.equal(photovoltaicEnergy({energy_period:"total"},null,[row(0,1000)],start,now).daily_kwh,null);
+});

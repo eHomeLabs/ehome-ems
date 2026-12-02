@@ -111,7 +111,7 @@ export function productIcon(config={}) {
   return "mdi:power-plug";
 }
 // Managed view uses authenticated HA state; editable copies use public WS APIs.
-export const UI_VERSION = "0.2.21";
+export const UI_VERSION = "0.2.22";
 export const PANEL_TAG = `ehome-ems-panel-${UI_VERSION.replaceAll(".", "-")}`;
 export const FLOW_MIN_WATTS = 10;
 export function flowActive(states, entity) {
@@ -194,6 +194,42 @@ export function dailyEnergy(config, state, records, start, now=Date.now()) {
   const since=Date.parse(state.last_updated||state.last_changed);
   return Number.isFinite(since)&&since<=start&&start<=now?0:null;
 }
+// Display-only PV history: never supplies control logic or live power.
+export function photovoltaicEnergy(config, state, records, start, now=Date.now()) {
+  const empty={daily_kwh:null,total_kwh:null,retained:false,measured_at:null,estimated:false,reference_at:null};
+  if(config.energy_period==="session")return empty;
+  const factor=unit=>({wh:.001,kwh:1}[String(unit||"").trim().toLowerCase()]);
+  const parse=(raw,unit)=>{
+    const n=raw==null||String(raw).trim()===""?NaN:Number(raw),f=factor(unit);
+    return f&&Number.isFinite(n)&&n>=0?n*f:null;
+  };
+  let unit=state?.attributes?.unit_of_measurement;
+  const points=[],events=[];
+  const ordered=(records||[]).map(row=>({row,time:Date.parse(row.last_updated||row.last_changed)}))
+    .filter(p=>Number.isFinite(p.time)&&p.time<=now).sort((a,b)=>a.time-b.time);
+  for(const {row,time} of ordered){
+    if(row.attributes&&"unit_of_measurement" in row.attributes)unit=row.attributes.unit_of_measurement;
+    const value=parse(row.state,unit);events.push({time,value});
+    if(value!==null)points.push({...row,state:String(value),last_changed:new Date(time).toISOString(),last_updated:new Date(time).toISOString(),attributes:{unit_of_measurement:"kWh"}});
+  }
+  const boundary=events.filter(p=>p.time<=start).at(-1),reference=points.filter(p=>Date.parse(p.last_updated)<=start).at(-1);
+  const estimated=config.energy_period!=="today"&&!!reference&&boundary?.value===null;
+  const referenceAt=reference?Date.parse(reference.last_updated):null;
+  const current=parse(state?.state,state?.attributes?.unit_of_measurement);
+  if(current!==null){
+    const measured=Date.parse(state.last_updated||state.last_changed);
+    const daily=config.energy_period==="today"&&current>0&&Number.isFinite(measured)&&measured<start?null:
+      dailyEnergy(config,{...state,state:String(current),attributes:{unit_of_measurement:"kWh"}},points,start,now);
+    return {daily_kwh:daily,total_kwh:config.energy_period==="today"?null:current,retained:false,
+      measured_at:Number.isFinite(measured)&&measured<=now?measured:null,estimated,reference_at:referenceAt};
+  }
+  const last=points.at(-1);if(!last)return empty;
+  const time=Date.parse(last.last_updated),total=Number(last.state);
+  // A last report from yesterday cannot become today's production or a zero.
+  const daily=time<=start?null:config.energy_period==="today"?total:dailyFromCounter(points,total,"kWh",start,time);
+  return {daily_kwh:daily,total_kwh:config.energy_period==="today"?null:total,retained:true,measured_at:time,estimated,reference_at:referenceAt};
+}
+
 export function percent(value,language="fr") {return new Intl.NumberFormat(language,{maximumFractionDigits:0,useGrouping:false}).format(value);}
 
 export function houseMode(now=new Date(), timeZone="UTC") {
@@ -574,13 +610,30 @@ export class EhomeEmsPanel extends BaseElement {
     if(!this._hass?.callApi||this._energyBusy)return;
     const start=this._dayStart(),ids=[...new Set([...(this._snapshotData?.flow?.usages||[]),...(this._snapshotData?.flow?.photovoltaic||[])].filter(u=>u.energy&&u.energy_period!=="session").map(u=>u.energy))].slice(0,100),sources=ids.map(id=>this._snapshotData?.bindings?.[id]?.source||id),key=JSON.stringify([start,sources]);
     if(key===this._energyKey && Date.now()-(this._energyAt||0)<300000)return;
-    this._energyKey=key;this._energyStart=start;this._energyBusy=true;this._energyAt=Date.now();this._dailyHistory={};
-    try{if(!ids.length)return;const response=await this._hass.callApi("GET",`history/period/${new Date(start).toISOString()}?filter_entity_id=${encodeURIComponent([...new Set(sources)].join(","))}&end_time=${new Date().toISOString()}&minimal_response&significant_changes_only=0`);
+    this._energyKey=key;this._energyStart=start;this._energyBusy=true;this._energyAt=Date.now();this._dailyHistory={};this._pvHistory={};
+    const pvIds=[...new Set((this._snapshotData?.flow?.photovoltaic||[]).filter(p=>p.energy&&p.energy_period!=="session").map(p=>p.energy))].slice(0,100);
+    const usageIds=[...new Set((this._snapshotData?.flow?.usages||[]).filter(p=>p.energy&&p.energy_period!=="session").map(p=>p.energy))].slice(0,100);
+    const read=async(requestIds,from)=>{
+      if(!requestIds.length)return [];
+      const entities=requestIds.map(id=>this._snapshotData?.bindings?.[id]?.source||id);
+      try{return await this._hass.callApi("GET",`history/period/${new Date(from).toISOString()}?filter_entity_id=${encodeURIComponent([...new Set(entities)].join(","))}&end_time=${new Date().toISOString()}&minimal_response&significant_changes_only=0`);}catch{return [];}
+    };
+    try{
+      const [daily,pv]=await Promise.all([read(usageIds,start),read(pvIds,start-36*3600000)]);
       if(this._energyKey!==key)return;
-      for(const records of Array.isArray(response)?response:[])for(const id of ids.filter((id,i)=>sources[i]===records[0]?.entity_id))this._dailyHistory[id]=records;
-    }catch{this._dailyHistory={};}finally{this._energyBusy=false;for(const update of this._flowUpdates||[])update();}
+      for(const [response,target,requestIds] of [[daily,this._dailyHistory,usageIds],[pv,this._pvHistory,pvIds]])
+        for(const records of Array.isArray(response)?response:[])
+          for(const id of requestIds.filter(id=>(this._snapshotData?.bindings?.[id]?.source||id)===records[0]?.entity_id))target[id]=records;
+    }finally{this._energyBusy=false;for(const update of this._flowUpdates||[])update();}
+  }
+
+  _pvEnergy(config) {
+    const source=this._snapshotData?.bindings?.[config.energy]?.source||config.energy,start=this._dayStart(),rows=this._pvHistory?.[config.energy];
+    const records=this._energyStart===start&&rows?.[0]?.entity_id===source?rows:undefined;
+    return photovoltaicEnergy(config,this._hass?.states?.[source],records,start);
   }
   _dayEnergy(config) {
+    if(["micro_inverter","dc_inverter","hybrid_inverter"].includes(config.kind))return this._pvEnergy(config).daily_kwh;
     if(config.energy_period==="session")return null;
     const source=this._snapshotData?.bindings?.[config.energy]?.source||config.energy,state=this._hass?.states?.[source],value=reading(this._hass?.states,source).number;
     if(value===null)return null;
@@ -590,19 +643,25 @@ export class EhomeEmsPanel extends BaseElement {
   }
 
   _usageEnergy(config) {
-    const box=this._node("div",undefined,"usage-energy"),daily=this._node("p",undefined,"energy-value"),caption=this._node("p",undefined,"note"),raw=this._node("p",undefined,"note");const progress=this._node("p",undefined,"note goal-progress");box.append(daily,caption,progress);
+    const box=this._node("div",undefined,"usage-energy"),daily=this._node("p",undefined,"energy-value"),caption=this._node("p",undefined,"note"),raw=this._node("p",undefined,"note");const progress=this._node("p",undefined,"note goal-progress");box.append(daily,caption,progress);const pv=["micro_inverter","dc_inverter","hybrid_inverter"].includes(config.kind);if(pv&&config.energy_period!=="today"&&config.energy_period!=="session")box.append(raw);
     this._flowUpdates.push(()=>{if(config.kind==="ev_charger"){
       const session=config.ev_session||{},last=session.last_session||{},shown=session.active?session:last;
       daily.textContent=shown.energy_kwh==null?this._t("Session indisponible","Session unavailable"):displayNumber(shown.energy_kwh,this._hass?.language)+" kWh";
       daily.classList.toggle("bad",shown.energy_kwh==null);
       caption.textContent=session.active?this._t("Recharge en cours · depuis le début de session","Charging · since session start"):this._t("Dernière recharge terminée","Last completed charging session");
       progress.hidden=true;return;
-    }const n=this._dayEnergy(config),session=config.energy_period==="session";
+    }const pvReading=pv?this._pvEnergy(config):null,n=pv?pvReading.daily_kwh:this._dayEnergy(config),session=config.energy_period==="session";
       daily.textContent=session?reading(this._hass?.states,config.energy,undefined,this._hass?.language).text:n===null?this._t("Jour indisponible","Daily unavailable"):displayNumber(n,this._hass?.language)+" kWh";
       daily.classList.toggle("bad",!session&&n===null);
       const goal=dailyGoalPercent(n,config.daily_energy_goal_kwh);progress.hidden=!config.daily_energy_goal_kwh;progress.textContent=goal===null?this._t("Objectif : données du jour indisponibles","Goal: daily data unavailable"):percent(goal,this._hass?.language)+this._t(" % de l’objectif quotidien ("," % of daily goal (")+displayNumber(config.daily_energy_goal_kwh,this._hass?.language)+" kWh)";
       caption.textContent=session?this._t("Énergie de session · pas un compteur du jour","Session energy · not a daily counter"):this._t("Aujourd’hui · calcul depuis le compteur","Today · calculated from counter");
       raw.textContent=(session?this._t("Énergie de session : ","Session energy: "):this._t("Énergie Totale : ","Total energy: "))+reading(this._hass?.states,config.energy,undefined,this._hass?.language).text+(n===null&&!session?this._t(" · référence à minuit absente"," · missing midnight baseline"):"");
+      if(pv){
+        if(pvReading.estimated&&n!==null)daily.textContent="≈ "+daily.textContent;
+        if(config.energy_period!=="today")raw.textContent=this._t("Compteur cumulé : ","Lifetime counter: ")+(pvReading.total_kwh===null?this._t("Indisponible","Unavailable"):displayNumber(pvReading.total_kwh,this._hass?.language)+" kWh");
+        if(pvReading.retained)caption.textContent=this._t("Dernière valeur connue de l’historique : ","Last known value from history: ")+new Date(pvReading.measured_at).toLocaleString(this._hass?.language||"fr",{timeZone:this._snapshotData?.time_zone||"UTC"})+this._t(" · source actuellement indisponible"," · source currently unavailable");
+        if(pvReading.estimated)caption.textContent=this._t("Estimation du jour · référence antérieure à minuit : ","Daily estimate · pre-midnight reference: ")+new Date(pvReading.reference_at).toLocaleString(this._hass?.language||"fr",{timeZone:this._snapshotData?.time_zone||"UTC"})+(pvReading.retained?this._t(" · dernière valeur connue : "," · last known value: ")+new Date(pvReading.measured_at).toLocaleString(this._hass?.language||"fr",{timeZone:this._snapshotData?.time_zone||"UTC"}):"");
+      }
     });if(config.energy){this._historyLink(daily,config.energy);this._historyLink(raw,config.energy);this._editable(box,config.energy);}return box;
   }
   _usageCost(config, daily=false) {
@@ -657,12 +716,18 @@ export class EhomeEmsPanel extends BaseElement {
     const totals=this._node("div",undefined,"cards pv-totals"),powerTile=this._node("div",undefined,"card"),energyTile=this._node("div",undefined,"card");
     const powerValue=this._node("span",undefined,"value"),energyValue=this._node("span",undefined,"value"),coverage=this._node("p",undefined,"note");
     powerTile.append(this._node("h3",this._t("Production globale","Total production")),powerValue);energyTile.append(this._node("h3",this._t("Énergie produite aujourd’hui","Energy produced today")),energyValue);totals.append(powerTile,energyTile);root.append(totals,coverage);
+    const cumulativeTile=this._node("div",undefined,"card pv-cumulative"),cumulativeValue=this._node("span",undefined,"value"),retainedNote=this._node("p",undefined,"note pv-energy-quality");
+    cumulativeTile.append(this._node("h3",this._t("Cumul des compteurs de production","Sum of lifetime production counters")),cumulativeValue);totals.append(cumulativeTile);energyTile.append(retainedNote);
     const maximum=this._node("span",undefined,"pv-meta"),savings=this._node("span",undefined,"pv-meta");powerTile.append(maximum);energyTile.append(savings);
-    this._historyLink(powerValue,productions.map(p=>p.production));this._historyLink(energyValue,energyItems.map(p=>p.energy));
+    this._historyLink(powerValue,productions.map(p=>p.production));this._historyLink(energyValue,energyItems.map(p=>p.energy));this._historyLink(cumulativeValue,energyItems.map(p=>p.energy));
     this._flowUpdates.push(()=>{
-      const power=strictSum(productions.map(p=>flowPower(this._hass?.states,p.production))),energy=strictSum(energyItems.map(p=>this._dayEnergy(p)));
+      const values=energyItems.map(p=>this._pvEnergy(p));
+      const power=strictSum(productions.map(p=>flowPower(this._hass?.states,p.production))),energy=strictSum(values.map(p=>p.daily_kwh));
+      cumulativeTile.hidden=!energyItems.length||energyItems.some(p=>p.energy_period==="today");
+      const cumulative=strictSum(values.map(p=>p.total_kwh));cumulativeValue.textContent=cumulative===null?this._t("Indisponible","Unavailable"):displayNumber(cumulative,this._hass?.language)+" kWh";
+      retainedNote.hidden=!values.some(p=>p.retained||p.estimated);retainedNote.textContent=values.some(p=>p.estimated)?this._t("Estimation du jour : référence indisponible à minuit pour au moins un onduleur ; dernière référence antérieure utilisée.","Daily estimate: midnight reference unavailable for at least one inverter; last earlier reference used."):this._t("Dernières valeurs connues de l’historique ; heures indiquées par onduleur. Une valeur conservée peut être incomplète.","Last known history values; timestamps are shown per inverter. Retained values may be incomplete.");
       powerValue.textContent=power===null?this._t("Indisponible","Unavailable"):displayNumber(power,this._hass?.language)+" W";
-      energyValue.textContent=energy===null?this._t("Indisponible","Unavailable"):displayNumber(energy,this._hass?.language)+" kWh";
+      energyValue.textContent=energy===null?this._t("Indisponible","Unavailable"):(values.some(p=>p.estimated)?"≈ ":"")+displayNumber(energy,this._hass?.language)+" kWh";
       const nominal=strictSum(productions.map(p=>p.nominal_power_w??null)),tariff=snapshot.tariff_eur_kwh;
       maximum.textContent=nominal===null?this._t(" · maximum déclaré non renseigné"," · declared maximum not configured"):" · "+displayNumber(nominal,this._hass.language)+this._t(" W max déclarés"," W declared max");
       savings.textContent=energy!==null&&typeof tariff==="number"&&Number.isFinite(tariff)?" · ≈ "+new Intl.NumberFormat(this._hass.language,{style:"currency",currency:"EUR"}).format(energy*tariff)+this._t(" d’économie potentielle"," potential savings"):this._t(" · valorisation indisponible"," · valuation unavailable");

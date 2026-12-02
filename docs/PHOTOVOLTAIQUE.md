@@ -20,3 +20,11 @@ Cette collection est descriptive : aucun équipement n’est ajouté automatique
 Les tendances utilisent les sources, et les courbes de puissance sont accessibles dans Historique. Un cumul peut fournir une énergie quotidienne avec une référence de minuit exploitable ; une session ne devient pas une énergie du jour. Les données absentes restent indisponibles.
 
 [Wiki](wiki/Home.md) · [Conso Maison](CONSOMMATION_MAISON.md)
+
+## Cumuls lorsque les onduleurs sont hors ligne
+
+La production du jour et les compteurs cumulés restent consultables depuis les dernières valeurs valides de History/Recorder. Les heures de ces valeurs sont indiquées : il ne s’agit pas de mesures en direct et elles peuvent être incomplètes. Les puissances instantanées restent indisponibles si leur source l’est.
+
+La lecture photovoltaïque dispose d’un historique séparé, remontant jusqu’à 36 heures avant minuit pour retrouver la référence de veille. Si l’état était indisponible à minuit, la différence depuis la dernière référence antérieure est étiquetée **estimation du jour** ; elle peut inclure une fin de production de la veille. Sans référence exploitable, aucune énergie quotidienne n’est inventée. Un compteur journalier d’hier n’est pas repris comme production d’aujourd’hui.
+
+Le **Cumul des compteurs de production** additionne les compteurs cumulatifs uniques des équipements suivis ; ce bloc est masqué si les sources sont journalières ou mélangées. Les compteurs de session et l’énergie AC des hybrides sont exclus du total solaire. Aucun historique conservé ici ne sert aux commandes du routeur ou au calcul des puissances en direct.

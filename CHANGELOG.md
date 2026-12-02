@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.22
+
+- Récupère les dernières énergies photovoltaïques valides dans History/Recorder lorsque les onduleurs sont indisponibles, sans en déduire une puissance nulle.
+- Affiche les cumuls de compteurs par onduleur et au global, séparément de la production du jour.
+- Signale les valeurs conservées avec leur date ; si la référence à minuit est indisponible, le calcul depuis la dernière référence de veille est explicitement une estimation.
+- Ne reporte pas la production journalière d’hier sur aujourd’hui. Les valeurs manquantes restent indisponibles.
+
+Détails : [release 0.2.22](docs/RELEASE_0_2_22.md).
+
 ## 0.2.21
 
 - Limite le volet fermé « Mesures du routeur » au forçage, maximum d’eau, puissance cumulus et surplus envoyé ; les deux mesures spécifiques utilisent des sources dédiées, sans assimiler le complément réseau au solaire.

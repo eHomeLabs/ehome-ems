@@ -2,7 +2,7 @@
 <html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>eHome EMS — fixture simulée</title><style>html{background:#101820}html,body{margin:0;min-height:100%;--primary-background-color:#101820;--primary-text-color:#eef4fa;--card-background-color:#15222d;--divider-color:#3b536b;--primary-color:#70a246;--text-primary-color:#fff}</style>
 <script>customElements.define("ehome-ems-panel",class extends HTMLElement{});</script>
-<ehome-ems-panel-0-2-21></ehome-ems-panel-0-2-21>
+<ehome-ems-panel-0-2-22></ehome-ems-panel-0-2-22>
 <script type="module">
 import "../../custom_components/ehome_ems/frontend/ehome-panel.mjs";
 const icons=await (await fetch("./mdi.json")).json();
@@ -46,6 +46,11 @@ for(const u of flow.usages){if(u.id==="b")u.daily_energy_goal_kwh=3;if(u.id==="d
 window.fixtureHass={
  callApi:async(method,path)=>{
   const url=new URL(path,"http://fixture/"),ids=url.searchParams.get("filter_entity_id").split(","),start=Date.parse(url.pathname.split("/period/")[1]);
+  if(window.pvOffline&&ids.some(id=>/^sensor\.pv_night_\d_energy$/.test(id)))return ids.filter(id=>/^sensor\.pv_night_\d_energy$/.test(id)).map(id=>{
+    const index=Number(id.match(/pv_night_(\d)/)[1]),base=1000+index*100;
+    const rows=window.pvMissingMidnight?[[-8,base],[-7,"unavailable"],[16,base+1+index/10],[17,"unavailable"]]:[[0,base],[16,base+1+index/10],[17,"unavailable"]];
+    return rows.map(([hours,value])=>({entity_id:id,state:String(value),attributes:{unit_of_measurement:"kWh"},last_changed:new Date(Date.parse("2026-10-31T23:00:00Z")+hours*3600000).toISOString()}));
+  });
   if(ids.some(id=>id.endsWith("_energy")))return ids.filter(id=>id==="sensor.fridge_energy"||id==="sensor.water_energy"||id==="sensor.pv_device_energy").map(id=>[{entity_id:id,state:id==="sensor.fridge_energy"?"1524":id==="sensor.pv_device_energy"?"1000":"0",attributes:{unit_of_measurement:"kWh"},last_changed:new Date(start).toISOString()}]);
   const fullDay=Date.now()-start>23*3600000;
   return (fullDay?ids:["sensor.pv_source"]).map((id,j)=>Array.from({length:fullDay?97:25},(_,i)=>({entity_id:id,state:fullDay&&i===40?"unavailable":String(Math.max(0,350+j*80+120*Math.sin(i/2))),last_changed:new Date(fullDay?start+i*900000:Date.now()-(24-i)*10*60000).toISOString()})));
@@ -63,7 +68,7 @@ window.fixtureHass={
  callWS:async message=>{
   window.calls.push(message);
   if(message.type==="ehome_ems/dashboard")return {
-    dashboard:structuredClone(dashboard),missing_entities:[],bindings:structuredClone(bindings),revision,flow:window.omitFlow?undefined:structuredClone(flow),version:"0.2.21",settings:structuredClone(settings),time_zone:"Europe/Paris",weather_entity:"weather.home",daily:{solar:"sensor.daily_pv",home:"sensor.daily_home",import:"sensor.daily_import",export:"sensor.daily_export"},tariff_eur_kwh:.215,simulation:structuredClone(simulation),simulation_history:structuredClone(simulation_history),energy_goals:structuredClone(energyGoalResults)};
+    dashboard:structuredClone(dashboard),missing_entities:[],bindings:structuredClone(bindings),revision,flow:window.omitFlow?undefined:structuredClone(flow),version:"0.2.22",settings:structuredClone(settings),time_zone:"Europe/Paris",weather_entity:"weather.home",daily:{solar:"sensor.daily_pv",home:"sensor.daily_home",import:"sensor.daily_import",export:"sensor.daily_export"},tariff_eur_kwh:.215,simulation:structuredClone(simulation),simulation_history:structuredClone(simulation_history),energy_goals:structuredClone(energyGoalResults)};
   if(message.type==="ehome_ems/alerts")return {rules:structuredClone(settings.alerts||[]),notify_services:["persistent_notification.create","notify.mobile_demo"],journal:[]};
   if(message.type==="ehome_ems/save_alerts"){if(!fixtureHass.user.is_admin)throw {code:"unauthorized"};settings.alerts=structuredClone(message.rules);revision="alerts-"+calls.length;return {saved:true};}
   if(message.type==="ehome_ems/energy_goals")return structuredClone(energyGoalResults);
@@ -146,7 +151,7 @@ fixtureHass.states["weather.home"]={state:"cloudy",attributes:{friendly_name:"Ma
 fixtureHass.states["switch.fridge"]={state:"on",attributes:{friendly_name:"Commande frigo simulée"}};
 for(const [id,value,unit] of [["pv_device",500,"W"],["pv_device_energy",1002.1,"kWh"],["pv_dc",550,"W"],["router_power",200,"W"]])fixtureHass.states["sensor."+id]={state:String(value),attributes:{unit_of_measurement:unit}};
 fixtureHass.states["sensor.ev_energy"].last_updated="2026-10-31T20:00:00Z";
-window.fixturePanel=document.querySelector("ehome-ems-panel-0-2-21");
+window.fixturePanel=document.querySelector("ehome-ems-panel-0-2-22");
 fixturePanel.hass=fixtureHass;fixturePanel.panel={config:{entry_id:"simulated",revision:"one"}};
 fixtureHass.states["sensor.demo_solar_routed"]={state:"350",attributes:{unit_of_measurement:"W"}};
 for(const [id,state,unit] of [["native_connection","online",""],["native_status","auto",""],["native_opening","50","%"],["native_force","0","min"],["native_power","800","W"]])fixtureHass.states["sensor."+id]={state,attributes:{unit_of_measurement:unit}};
