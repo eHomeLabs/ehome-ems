@@ -8,11 +8,11 @@ Le panneau géré apparaît dans la barre latérale HA après confirmation de l'
 | 2 | Mes Appareils | Ajout et modification directs, énergie quotidienne et cumul source |
 | 3 | Stockage | Batteries distinctes, rôle actif/secours, charge/décharge, SOC et stock |
 | 4 | Photovoltaïque | Micro-onduleurs, mesures AC/DC et hybrides |
-| 5 | Usages | Routeur/cumulus, borne et sous-consommations |
+| 5 | Usages | Routeur/cumulus avec réglages et suivi de chauffe, borne et sous-consommations |
 | 6 | Historique | Courbes 24 h par source et ouverture du détail HA |
 | 7 | Aujourd'hui | Compteurs journaliers, coûts estimatifs, ratios apparents et météo |
-| 8 | Stratégie | Situation observée et scénarios manuels sans commande |
-| 9 | Configuration | Raccourcis d'édition, versions et qualité des associations |
+| 8 | Configuration | Raccourcis d'édition, versions et qualité des associations |
+| 9 | Alertes et Notifications | Seuils et suivi des alertes |
 
 ![Vue d'ensemble](screenshots/overview.png)
 

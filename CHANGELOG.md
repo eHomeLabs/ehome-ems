@@ -2,6 +2,9 @@
 
 ## Non publié
 
+- Regroupe les réglages et le suivi de chauffe dans la fiche cumulus/routeur de la page Usages ; retire l’onglet Stratégie et la simulation de priorités de l’interface. Les objectifs enregistrés et leurs identifiants sont conservés.
+- Renomme les horaires de complément en « Complément HC de nuit ».
+
 - Permet les modifications ciblées malgré les sources déjà manquantes sur un autre appareil, sans modifier ses associations. Les sources de la fiche modifiée et les nouvelles erreurs restent contrôlées.
 - Les erreurs du formulaire indiquent le nom de l’équipement, le champ et l’entité concernés.
 

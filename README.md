@@ -94,11 +94,11 @@ Depuis la b15, conserver l'entrée et ses associations. Aucun serveur supplémen
 | 2 | Mes Appareils |
 | 3 | Stockage |
 | 4 | Photovoltaïque |
-| 5 | Usages |
+| 5 | Usages · stratégie de chauffe du cumulus |
 | 6 | Historique |
 | 7 | Aujourd'hui |
-| 8 | Stratégie |
-| 9 | Configuration |
+| 8 | Configuration |
+| 9 | Alertes et Notifications |
 
 | Disponible en 0.2.11 | Suite du projet |
 | --- | --- |
@@ -154,4 +154,4 @@ Le profil F1ATB dans Usages propose une connexion **HTTP local direct**, sans in
 
 ## Objectif énergétique avant une échéance
 
-Stratégie propose un objectif par cycle (kWh), une heure d’échéance et un créneau de complément réseau. Le manque et le temps de chauffe sont calculés depuis le compteur cumulé du cumulus, en conservant l’énergie reçue avant minuit. L’observation ne commande rien ; un mode automatique F1ATB HTTP peut être activé explicitement, avec des forçages courts et un retour Auto à l’objectif. Cette évolution est incluse dans la version 0.2.11. [Fonctionnement, limites et tests](docs/OBJECTIFS_ENERGIE.md).
+Dans **Usages → fiche du cumulus → Stratégie de chauffe du cumulus**, configurez un objectif par cycle (kWh), une heure d’échéance et un créneau de complément réseau. Le manque et le temps de chauffe sont calculés depuis le compteur cumulé du cumulus, en conservant l’énergie reçue avant minuit. L’observation ne commande rien ; un mode automatique F1ATB HTTP peut être activé explicitement, avec des forçages courts et un retour Auto à l’objectif. Cette évolution est incluse dans la version 0.2.11. [Fonctionnement, limites et tests](docs/OBJECTIFS_ENERGIE.md).
