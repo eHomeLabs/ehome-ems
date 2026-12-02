@@ -184,7 +184,9 @@
           "router_connection": "F1ATB connection (direct HTTP / MQTT)",
           "router_action": "F1ATB action index",
           "router_http_enabled": "Enable manual HTTP commands",
-          "nominal_power_w": "Nominal or maximum power (W)"
+          "nominal_power_w": "Nominal or maximum power (W)",
+          "router_water_max_temperature": "Maximum water temperature · dedicated source",
+          "router_surplus_entity": "Routed surplus · dedicated solar source"
         },
         "data_description": {
           "name": "For example Water heater via F1ATB or EV charging.",
@@ -224,7 +226,9 @@
           "router_connection": "F1ATB connection (direct HTTP / MQTT)",
           "router_action": "F1ATB action index",
           "router_http_enabled": "Enable manual HTTP commands",
-          "nominal_power_w": "Nominal or maximum power (W)"
+          "nominal_power_w": "Nominal or maximum power (W)",
+          "router_water_max_temperature": "Maximum water temperature · dedicated source",
+          "router_surplus_entity": "Routed surplus · dedicated solar source"
         },
         "data_description": {
           "name": "For example Water heater via F1ATB or EV charging.",
@@ -286,7 +290,9 @@
           "router_connection": "F1ATB connection (direct HTTP / MQTT)",
           "router_action": "F1ATB action index",
           "router_http_enabled": "Enable manual HTTP commands",
-          "nominal_power_w": "Nominal or maximum power (W)"
+          "nominal_power_w": "Nominal or maximum power (W)",
+          "router_water_max_temperature": "Maximum water temperature · dedicated source",
+          "router_surplus_entity": "Routed surplus · dedicated solar source"
         },
         "data_description": {
           "name": "For example Water heater via F1ATB or EV charging.",
@@ -324,7 +330,9 @@
           "router_connection": "F1ATB connection (direct HTTP / MQTT)",
           "router_action": "F1ATB action index",
           "router_http_enabled": "Enable manual HTTP commands",
-          "nominal_power_w": "Nominal or maximum power (W)"
+          "nominal_power_w": "Nominal or maximum power (W)",
+          "router_water_max_temperature": "Maximum water temperature · dedicated source",
+          "router_surplus_entity": "Routed surplus · dedicated solar source"
         },
         "data_description": {
           "name": "For example Water heater via F1ATB or EV charging.",
@@ -578,7 +586,9 @@
           "router_connection": "F1ATB connection (direct HTTP / MQTT)",
           "router_action": "F1ATB action index",
           "router_http_enabled": "Enable manual HTTP commands",
-          "nominal_power_w": "Nominal or maximum power (W)"
+          "nominal_power_w": "Nominal or maximum power (W)",
+          "router_water_max_temperature": "Maximum water temperature · dedicated source",
+          "router_surplus_entity": "Routed surplus · dedicated solar source"
         },
         "data_description": {
           "name": "For example Water heater via F1ATB or EV charging.",
@@ -618,7 +628,9 @@
           "router_connection": "F1ATB connection (direct HTTP / MQTT)",
           "router_action": "F1ATB action index",
           "router_http_enabled": "Enable manual HTTP commands",
-          "nominal_power_w": "Nominal or maximum power (W)"
+          "nominal_power_w": "Nominal or maximum power (W)",
+          "router_water_max_temperature": "Maximum water temperature · dedicated source",
+          "router_surplus_entity": "Routed surplus · dedicated solar source"
         },
         "data_description": {
           "name": "For example Water heater via F1ATB or EV charging.",
@@ -680,7 +692,9 @@
           "router_connection": "F1ATB connection (direct HTTP / MQTT)",
           "router_action": "F1ATB action index",
           "router_http_enabled": "Enable manual HTTP commands",
-          "nominal_power_w": "Nominal or maximum power (W)"
+          "nominal_power_w": "Nominal or maximum power (W)",
+          "router_water_max_temperature": "Maximum water temperature · dedicated source",
+          "router_surplus_entity": "Routed surplus · dedicated solar source"
         },
         "data_description": {
           "name": "For example Water heater via F1ATB or EV charging.",
@@ -718,7 +732,9 @@
           "router_connection": "F1ATB connection (direct HTTP / MQTT)",
           "router_action": "F1ATB action index",
           "router_http_enabled": "Enable manual HTTP commands",
-          "nominal_power_w": "Nominal or maximum power (W)"
+          "nominal_power_w": "Nominal or maximum power (W)",
+          "router_water_max_temperature": "Maximum water temperature · dedicated source",
+          "router_surplus_entity": "Routed surplus · dedicated solar source"
         },
         "data_description": {
           "name": "For example Water heater via F1ATB or EV charging.",

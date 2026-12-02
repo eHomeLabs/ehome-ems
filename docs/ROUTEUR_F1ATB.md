@@ -20,6 +20,8 @@ Le mode HTTP ne nécessite ni MQTT, ni intégration `f1atb` installée, ni modif
 
 ### Mesures et périmètres
 
+Dans la fiche Usages, ouvrir **Mesures du routeur** pour afficher uniquement **Forçage**, **Température max de l’eau**, **Puissance du cumulus** et **Surplus envoyé**. Le volet est fermé par défaut. Dans Modifier, associer un capteur dédié au maximum d’eau et un capteur dédié au surplus solaire envoyé (W/kW ou Wh/kWh). Sans association, ces mesures restent indisponibles. L’énergie totale du cumulus et l’injection réseau ne sont pas assimilées à du surplus solaire envoyé.
+
 Les capteurs natifs exposent les puissances réseau import/export, la seconde voie de puissance et son compteur cumulé Wh converti en kWh, l’ouverture et le forçage restant de l’action sélectionnée, son état et jusqu’à quatre températures. Les valeurs absentes, la voie `Fake` et les sondes absentes restent indisponibles. Les identifiants sont stables par fiche EMS, même si l’action est désactivée.
 
 La **seconde voie de mesure** n’est pas forcément une mesure du seul cumulus : aucune puissance globale n’est attribuée implicitement à chaque action. Elle n’est ni agrégée au bilan Maison ni ajoutée au solaire. Le compteur journalier du firmware n’est pas utilisé ici ; aucun journalier ou coût n’est déduit de ce compteur sans une référence appropriée. Les capteurs HA associés à l’usage peuvent toujours fournir le suivi propre à cette charge et les calculs journaliers habituels.

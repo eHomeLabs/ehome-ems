@@ -22,7 +22,7 @@ export function goalIdsForUsage(settings, bindings, usageId) {
 }
 
 export function describeSettingsError(message, settings, french=true) {
-  const fields=french?{power:"Puissance",energy:"Énergie",control_entity:"Commande On/Off",status:"État",temperature:"Température"}:{power:"Power",energy:"Energy",control_entity:"On/Off control",status:"Status",temperature:"Temperature"};
+  const fields=french?{power:"Puissance",energy:"Énergie",control_entity:"Commande On/Off",status:"État",temperature:"Température",router_water_max_temperature:"Température max de l’eau",router_surplus_entity:"Surplus envoyé"}:{power:"Power",energy:"Energy",control_entity:"On/Off control",status:"Status",temperature:"Temperature",router_water_max_temperature:"Maximum water temperature",router_surplus_entity:"Routed solar surplus"};
   return String(message||"").replace(/(usages|batteries|photovoltaic)\.([^. :]+)\.([a-z_]+): ([a-z_]+)/g,(match,collection,id,field,reason)=>{
     const item=settings?.[collection]?.[id];
     if(!item)return match;
@@ -111,7 +111,7 @@ export function productIcon(config={}) {
   return "mdi:power-plug";
 }
 // Managed view uses authenticated HA state; editable copies use public WS APIs.
-export const UI_VERSION = "0.2.20";
+export const UI_VERSION = "0.2.21";
 export const PANEL_TAG = `ehome-ems-panel-${UI_VERSION.replaceAll(".", "-")}`;
 export const FLOW_MIN_WATTS = 10;
 export function flowActive(states, entity) {
@@ -719,14 +719,14 @@ export class EhomeEmsPanel extends BaseElement {
   _routerHttpCard(config) {
     const root=this._node("section",undefined,"card router-card native-router"),native=config.router_native||{},entities=config.router_entities||{},selected=(native.actions||[]).find(a=>a.index===config.router_action);
     root.append(this._node("h2",config.name),this._node("p",this._t("F1ATB · connexion locale directe","F1ATB · direct local connection"),"note"));
-    const status=this._node("p",undefined,"note"),state=this._node("span");status.append(this._t("Action : ","Action: ")+(selected?.name||String(config.router_action??0))+" · ",state);root.append(status);
     root.append(this._heaterSummary(config));
-    for(const [key,fr,en] of [["opening","Ouverture de l’action","Action opening"],["force_minutes","Forçage restant (+ On / − Off)","Override remaining (+ On / − Off)"]])if(entities[key])root.append(this._metricTile(this._t(fr,en),entities[key],"mdi:white-balance-sunny","#ffa000"));
-    const meter=this._node("details");meter.append(this._node("summary",this._t("Mesures du routeur","Router measurements")));
-    meter.append(this._node("p",this._t("La seconde voie de mesure est globale au routeur. Elle n’est pas attribuée à cette action et n’est pas ajoutée au bilan Maison. Une ouverture n’est pas une mesure de puissance.","The second measurement channel belongs to the router. It is not assigned to this action or added to Home balance. Opening is not a power measurement."),"note"));
-    for(const [key,fr,en] of [["probe_power","Puissance mesurée · seconde voie","Measured power · second channel"],["probe_energy_total_kwh","Énergie cumulée · seconde voie","Lifetime energy · second channel"],["grid_import_power","Soutirage réseau","Grid import"],["grid_export_power","Injection réseau","Grid export"]])if(entities[key])meter.append(this._metricTile(this._t(fr,en),entities[key],"mdi:white-balance-sunny","#ffa000"));
-    for(let i=0;i<4;i++)if(entities["temperature_"+i])meter.append(this._metricTile(this._t("Température ","Temperature ")+i,entities["temperature_"+i],"mdi:water-boiler","#ffa000"));
-    this._flowUpdates.push(()=>{const value=this._hass?.states?.[entities.status]?.state;state.textContent=({auto:this._t("Automatique","Automatic"),forced_on:this._t("Marche forcée","Forced On"),forced_off:this._t("Arrêt forcé","Forced Off")})[value]||this._t("Indisponible ou action inactive","Unavailable or inactive action");});
+    const meter=this._node("details",undefined,"router-measurements");meter.append(this._node("summary",this._t("Mesures du routeur","Router measurements")));
+    for(const [entity,fr,en,icon] of [
+      [entities.force_minutes,"Forçage","Override","mdi:timer-outline"],
+      [config.router_water_max_temperature,"Température max de l’eau","Maximum water temperature","mdi:thermometer"],
+      [config.power,"Puissance du cumulus","Water-heater power","mdi:water-boiler"],
+      [config.router_surplus_entity,"Surplus envoyé","Routed solar surplus","mdi:white-balance-sunny"]
+    ])meter.append(this._metricTile(this._t(fr,en),entity,icon,"#ffa000"));
     root.append(meter);
 
     const link=this._node("a",this._t("Ouvrir la page du routeur","Open router page"));link.href=config.router_url?.includes("://")?config.router_url:"http://"+config.router_url;link.target="_blank";link.rel="noopener noreferrer";root.append(link);
@@ -1165,7 +1165,7 @@ export class EhomeEmsPanel extends BaseElement {
       if(type==="number"){input.step=key==="home_max_age_seconds"?"1":"any";input.min="0";}
       if(key==="name"){input.required=true;input.maxLength=80;}
       if(units){const list=this._node("datalist");list.id="sources-"+key;input.autocomplete="off";
-        for(const [id,state] of Object.entries(this._hass?.states||{}))if((key==="status"?["sensor","binary_sensor","switch","select"].includes(id.split(".")[0]):id.startsWith("sensor.")||(section==="usages"&&key==="temperature"&&id.startsWith("input_number."))) && (!units.length||units.includes(state.attributes?.unit_of_measurement)) && !this._snapshotData?.bindings?.[id]){
+        for(const [id,state] of Object.entries(this._hass?.states||{}))if((key==="status"?["sensor","binary_sensor","switch","select"].includes(id.split(".")[0]):id.startsWith("sensor.")||(section==="usages"&&["temperature","router_water_max_temperature"].includes(key)&&id.startsWith("input_number."))) && (!units.length||units.includes(state.attributes?.unit_of_measurement)) && !this._snapshotData?.bindings?.[id]){
           const option=this._node("option");option.value=id;option.label=state.attributes?.friendly_name||id;list.append(option);
         }label.append(list);}
       label.append(input);if(units)this._entityPicker(label,input,[...label.querySelectorAll("datalist option")].map(o=>[o.value,o.label]),null,!units.includes("°C")&&!units.includes("%"));form.append(label);controls[key]=input;return input;
@@ -1197,6 +1197,9 @@ export class EhomeEmsPanel extends BaseElement {
           const discoverFeedback=this._node("p",undefined,"note");discoverFeedback.setAttribute("role","status");
           const discover=this._button(this._t("Lire le routeur et ses actions","Read router and actions"),async()=>{discover.disabled=true;try{const data=await this._hass.callWS({type:"ehome_ems/router_discover",host:controls.router_url.value.trim()});const previous=actionSelect.value;actionSelect.replaceChildren();for(const a of data.actions){const o=this._node("option",a.index+" · "+a.name+(a.mode===0?this._t(" (inactive)"," (inactive)"):""));o.value=a.index;actionSelect.append(o);}if([...actionSelect.options].some(o=>o.value===previous))actionSelect.value=previous;discoverFeedback.textContent=this._t("Actions lues. Aucune commande envoyée.","Actions read. No command sent.");}catch(error){discoverFeedback.textContent=this._t("Lecture impossible : vérifiez l’adresse et l’accès depuis HA. ","Read failed: check address and access from HA. ")+(error.code||"");}finally{discover.disabled=false;}});
           form.append(discover,discoverFeedback);controls.router_discover_button=discover;
+          source("router_water_max_temperature","Température max de l’eau · source dédiée","Maximum water temperature · dedicated source",["°C","°F"]);
+          source("router_surplus_entity","Surplus envoyé · source solaire dédiée","Routed surplus · dedicated solar source",["W","kW","Wh","kWh"]);
+          form.append(this._node("p",this._t("Associer le maximum d’eau mesuré et un capteur de surplus solaire réellement envoyé au cumulus (W ou Wh/kWh). La consommation totale du cumulus inclut les compléments réseau et ne permet pas de déduire ce surplus.","Map the measured water maximum and an actual solar-surplus sensor routed to the heater (W or Wh/kWh). Total heater consumption includes grid top-ups and cannot establish that surplus."),"note"));
           add("router_output","Sortie F1ATB","F1ATB output","select",[["ssr","SSR"],["triac","Triac"],["pwm","PWM"]],null,current.router_output||"ssr");
           add("router_url","Adresse IP ou URL du routeur","Router IP address or URL","text");add("router_mqtt_topic","Topic MQTT exact : nom routeur/nom action","Exact MQTT topic: router name/action name");
           add("router_protocol_confirmed","Je confirme le protocole F1ATB V15+ et la souscription au forçage MQTT activée sur le routeur","I confirm F1ATB V15+ protocol and enabled MQTT forcing subscription","checkbox");
@@ -1269,7 +1272,7 @@ export class EhomeEmsPanel extends BaseElement {
       const syncRouter=()=>{const router=controls.kind.value==="solar_router",f1atb=router&&controls.router_type.value==="f1atb",http=f1atb&&controls.router_connection.value==="http";
         controls.router_type.closest("label").hidden=!router;
         for(const key of ["router_connection","router_url"])controls[key].closest("label").hidden=!f1atb;
-        for(const key of ["router_action","router_http_enabled"])controls[key].closest("label").hidden=!http;
+        for(const key of ["router_action","router_http_enabled","router_water_max_temperature","router_surplus_entity"])controls[key].closest("label").hidden=!http;
         controls.router_discover_button.hidden=!http;
         for(const key of ["router_output","router_mqtt_topic","router_mqtt_enabled","router_protocol_confirmed"])controls[key].closest("label").hidden=!f1atb||http;
         if(!f1atb){controls.router_mqtt_enabled.checked=false;controls.router_http_enabled.checked=false;}

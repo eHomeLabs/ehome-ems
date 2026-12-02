@@ -1,6 +1,8 @@
 # Changelog
 
-## Non publié
+## 0.2.21
+
+- Limite le volet fermé « Mesures du routeur » au forçage, maximum d’eau, puissance cumulus et surplus envoyé ; les deux mesures spécifiques utilisent des sources dédiées, sans assimiler le complément réseau au solaire.
 
 - Regroupe les réglages et le suivi de chauffe dans la fiche cumulus/routeur de la page Usages ; retire l’onglet Stratégie et la simulation de priorités de l’interface. Les objectifs enregistrés et leurs identifiants sont conservés.
 - Renomme les horaires de complément en « Complément HC de nuit ».

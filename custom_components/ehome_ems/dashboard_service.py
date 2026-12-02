@@ -88,7 +88,7 @@ def dashboard_snapshot(hass, entry_id=None, language=None, max_power_w=10000):
                       for identifier, battery in mapping.get(CONF_BATTERIES, {}).items()],
         "usages": [{"id": identifier, "name": usage["name"], "kind": usage.get("kind", "other"),
                     "icon": usage.get("icon", "auto"),
-                    **{key:usage.get(key) for key in ("router_connection","router_action","router_http_enabled","router_type","router_output","router_url","router_mqtt_topic","router_mqtt_enabled","router_protocol_confirmed")},
+                    **{key:usage.get(key) for key in ("router_water_max_temperature","router_surplus_entity","router_connection","router_action","router_http_enabled","router_type","router_output","router_url","router_mqtt_topic","router_mqtt_enabled","router_protocol_confirmed")},
                     "nominal_power_w": usage.get("nominal_power_w"),
                     "daily_energy_goal_kwh": usage.get("daily_energy_goal_kwh"),
                     "control_enabled": usage.get("control_enabled", False),

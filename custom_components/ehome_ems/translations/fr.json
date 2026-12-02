@@ -184,7 +184,9 @@
           "router_connection": "Connexion F1ATB (HTTP direct / MQTT)",
           "router_action": "Index de l’action F1ATB",
           "router_http_enabled": "Activer les commandes HTTP manuelles",
-          "nominal_power_w": "Puissance nominale ou maximale (W)"
+          "nominal_power_w": "Puissance nominale ou maximale (W)",
+          "router_water_max_temperature": "Température max de l’eau · source dédiée",
+          "router_surplus_entity": "Surplus envoyé · source solaire dédiée"
         },
         "data_description": {
           "name": "Par exemple Cumulus via F1ATB ou Recharge véhicule.",
@@ -224,7 +226,9 @@
           "router_connection": "Connexion F1ATB (HTTP direct / MQTT)",
           "router_action": "Index de l’action F1ATB",
           "router_http_enabled": "Activer les commandes HTTP manuelles",
-          "nominal_power_w": "Puissance nominale ou maximale (W)"
+          "nominal_power_w": "Puissance nominale ou maximale (W)",
+          "router_water_max_temperature": "Température max de l’eau · source dédiée",
+          "router_surplus_entity": "Surplus envoyé · source solaire dédiée"
         },
         "data_description": {
           "name": "Par exemple Cumulus via F1ATB ou Recharge véhicule.",
@@ -286,7 +290,9 @@
           "router_connection": "Connexion F1ATB (HTTP direct / MQTT)",
           "router_action": "Index de l’action F1ATB",
           "router_http_enabled": "Activer les commandes HTTP manuelles",
-          "nominal_power_w": "Puissance nominale ou maximale (W)"
+          "nominal_power_w": "Puissance nominale ou maximale (W)",
+          "router_water_max_temperature": "Température max de l’eau · source dédiée",
+          "router_surplus_entity": "Surplus envoyé · source solaire dédiée"
         },
         "data_description": {
           "name": "Par exemple Cumulus via F1ATB ou Recharge véhicule.",
@@ -324,7 +330,9 @@
           "router_connection": "Connexion F1ATB (HTTP direct / MQTT)",
           "router_action": "Index de l’action F1ATB",
           "router_http_enabled": "Activer les commandes HTTP manuelles",
-          "nominal_power_w": "Puissance nominale ou maximale (W)"
+          "nominal_power_w": "Puissance nominale ou maximale (W)",
+          "router_water_max_temperature": "Température max de l’eau · source dédiée",
+          "router_surplus_entity": "Surplus envoyé · source solaire dédiée"
         },
         "data_description": {
           "name": "Par exemple Cumulus via F1ATB ou Recharge véhicule.",
@@ -578,7 +586,9 @@
           "router_connection": "Connexion F1ATB (HTTP direct / MQTT)",
           "router_action": "Index de l’action F1ATB",
           "router_http_enabled": "Activer les commandes HTTP manuelles",
-          "nominal_power_w": "Puissance nominale ou maximale (W)"
+          "nominal_power_w": "Puissance nominale ou maximale (W)",
+          "router_water_max_temperature": "Température max de l’eau · source dédiée",
+          "router_surplus_entity": "Surplus envoyé · source solaire dédiée"
         },
         "data_description": {
           "name": "Par exemple Cumulus via F1ATB ou Recharge véhicule.",
@@ -618,7 +628,9 @@
           "router_connection": "Connexion F1ATB (HTTP direct / MQTT)",
           "router_action": "Index de l’action F1ATB",
           "router_http_enabled": "Activer les commandes HTTP manuelles",
-          "nominal_power_w": "Puissance nominale ou maximale (W)"
+          "nominal_power_w": "Puissance nominale ou maximale (W)",
+          "router_water_max_temperature": "Température max de l’eau · source dédiée",
+          "router_surplus_entity": "Surplus envoyé · source solaire dédiée"
         },
         "data_description": {
           "name": "Par exemple Cumulus via F1ATB ou Recharge véhicule.",
@@ -680,7 +692,9 @@
           "router_connection": "Connexion F1ATB (HTTP direct / MQTT)",
           "router_action": "Index de l’action F1ATB",
           "router_http_enabled": "Activer les commandes HTTP manuelles",
-          "nominal_power_w": "Puissance nominale ou maximale (W)"
+          "nominal_power_w": "Puissance nominale ou maximale (W)",
+          "router_water_max_temperature": "Température max de l’eau · source dédiée",
+          "router_surplus_entity": "Surplus envoyé · source solaire dédiée"
         },
         "data_description": {
           "name": "Par exemple Cumulus via F1ATB ou Recharge véhicule.",
@@ -718,7 +732,9 @@
           "router_connection": "Connexion F1ATB (HTTP direct / MQTT)",
           "router_action": "Index de l’action F1ATB",
           "router_http_enabled": "Activer les commandes HTTP manuelles",
-          "nominal_power_w": "Puissance nominale ou maximale (W)"
+          "nominal_power_w": "Puissance nominale ou maximale (W)",
+          "router_water_max_temperature": "Température max de l’eau · source dédiée",
+          "router_surplus_entity": "Surplus envoyé · source solaire dédiée"
         },
         "data_description": {
           "name": "Par exemple Cumulus via F1ATB ou Recharge véhicule.",

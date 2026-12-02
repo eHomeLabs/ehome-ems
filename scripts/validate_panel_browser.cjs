@@ -113,7 +113,7 @@ async function equipmentMenu(page,name) {
 
       assert.equal(await page.locator(".flow-links path.active").count(), 3);
       assert.equal(await page.locator(".flow-grid").evaluate(el=>getComputedStyle(el).color),"rgb(88, 174, 255)");
-      assert.equal(await page.evaluate(() => document.querySelector("ehome-ems-panel-0-2-20").shadowRoot.querySelector(".flow").scrollWidth <= innerWidth), true);
+      assert.equal(await page.evaluate(() => document.querySelector("ehome-ems-panel-0-2-21").shadowRoot.querySelector(".flow").scrollWidth <= innerWidth), true);
       assert.ok(await page.getByText("1500 W", { exact: true }).count());
       assert.equal(await page.evaluate(() =>
         fixturePanel.shadowRoot.querySelector("main").scrollWidth <= innerWidth), true);
@@ -221,7 +221,7 @@ async function equipmentMenu(page,name) {
       assert.equal(await page.getByRole("button",{name:"Simuler ce budget",exact:true}).count(),0);
       assert.equal(await page.evaluate(()=>calls.some(c=>["ehome_ems/save_simulation","ehome_ems/simulate"].includes(c.type))),false);
       await page.getByRole("button", { name: "Configuration", exact: true }).click();
-      assert.ok((await page.locator("header .integration-meta").textContent()).includes("Interface 0.2.20 · Intégration 0.2.20"));
+      assert.ok((await page.locator("header .integration-meta").textContent()).includes("Interface 0.2.21 · Intégration 0.2.21"));
       await page.evaluate(()=>{fixtureHass.states["sensor.pv"]={state:"2000",attributes:{unit_of_measurement:"W",data_quality:"valid",friendly_name:"Production solaire"}};fixturePanel.hass={...fixtureHass};});
       assert.equal(await page.locator('.source-item p[title="valid"]').evaluate(el=>getComputedStyle(el).color),"rgb(81, 213, 147)");
       await page.getByRole("button",{name:"Conso Maison",exact:true}).click();
@@ -334,12 +334,23 @@ async function equipmentMenu(page,name) {
       await page.getByText("Actions lues. Aucune commande envoyée.",{exact:true}).waitFor();
       await page.getByLabel("Action du routeur",{exact:true}).selectOption("0");
       await page.getByLabel("Activer les commandes HTTP manuelles F1ATB",{exact:true}).check();
+      await page.getByLabel("Température max de l’eau · source dédiée",{exact:true}).fill("input_number.demo_water_max");
+      await page.getByLabel("Surplus envoyé · source solaire dédiée",{exact:true}).fill("sensor.demo_solar_routed");
+
       await page.getByRole("button",{name:"Enregistrer",exact:true}).click();
       await page.locator(".native-router").waitFor();
       assert.equal(await page.evaluate(()=>calls.filter(c=>c.type==="ehome_ems/router_command").length),3);
-      const hero=await page.locator(".native-router .heater-layout").boundingBox();
-      const opening=await page.locator(".native-router .kpi").first().boundingBox();
-      assert.ok(hero.y+hero.height<=opening.y);
+      const measurements=page.locator(".native-router .router-measurements");
+      assert.equal(await measurements.getAttribute("open"),null);
+      assert.equal(await measurements.locator(".value").first().isVisible(),false);
+      assert.deepEqual(await measurements.locator(".kpi-label").allTextContents(),["Forçage","Température max de l’eau","Puissance du cumulus","Surplus envoyé"]);
+      assert.equal(await page.locator(".native-router>.kpi").count(),0);
+      await measurements.locator("summary").click();
+      assert.equal(await measurements.locator(".value").nth(1).textContent(),"57 °C");
+      assert.equal(await measurements.locator(".value").nth(3).textContent(),"350 W");
+      await page.evaluate(()=>{fixtureHass.states["sensor.demo_solar_routed"].state="unavailable";fixturePanel.hass={...fixtureHass};});
+      assert.equal(await measurements.locator(".value").nth(3).textContent(),"Indisponible");
+      await page.evaluate(()=>{fixtureHass.states["sensor.demo_solar_routed"].state="350";fixturePanel.hass={...fixtureHass};});
       await page.getByText("Paramétrage F1ATB",{exact:true}).click();
       await page.getByRole("button",{name:"Forcer On temporairement",exact:true}).click();
       await page.getByText("Réglage confirmé par relecture du routeur.",{exact:true}).waitFor();
