@@ -113,7 +113,7 @@ async function equipmentMenu(page,name) {
 
       assert.equal(await page.locator(".flow-links path.active").count(), 3);
       assert.equal(await page.locator(".flow-grid").evaluate(el=>getComputedStyle(el).color),"rgb(88, 174, 255)");
-      assert.equal(await page.evaluate(() => document.querySelector("ehome-ems-panel-0-2-21").shadowRoot.querySelector(".flow").scrollWidth <= innerWidth), true);
+      assert.equal(await page.evaluate(() => document.querySelector("ehome-ems-panel-0-2-22").shadowRoot.querySelector(".flow").scrollWidth <= innerWidth), true);
       assert.ok(await page.getByText("1500 W", { exact: true }).count());
       assert.equal(await page.evaluate(() =>
         fixturePanel.shadowRoot.querySelector("main").scrollWidth <= innerWidth), true);
@@ -221,7 +221,7 @@ async function equipmentMenu(page,name) {
       assert.equal(await page.getByRole("button",{name:"Simuler ce budget",exact:true}).count(),0);
       assert.equal(await page.evaluate(()=>calls.some(c=>["ehome_ems/save_simulation","ehome_ems/simulate"].includes(c.type))),false);
       await page.getByRole("button", { name: "Configuration", exact: true }).click();
-      assert.ok((await page.locator("header .integration-meta").textContent()).includes("Interface 0.2.21 · Intégration 0.2.21"));
+      assert.ok((await page.locator("header .integration-meta").textContent()).includes("Interface 0.2.22 · Intégration 0.2.22"));
       await page.evaluate(()=>{fixtureHass.states["sensor.pv"]={state:"2000",attributes:{unit_of_measurement:"W",data_quality:"valid",friendly_name:"Production solaire"}};fixturePanel.hass={...fixtureHass};});
       assert.equal(await page.locator('.source-item p[title="valid"]').evaluate(el=>getComputedStyle(el).color),"rgb(81, 213, 147)");
       await page.getByRole("button",{name:"Conso Maison",exact:true}).click();
@@ -293,6 +293,35 @@ async function equipmentMenu(page,name) {
       assert.ok((await page.locator(".pv-totals").textContent()).includes("800 W max"));
       assert.ok((await page.locator(".pv-totals").textContent()).includes("économie potentielle"));
       await page.locator(".pv-totals").screenshot({path:path.join(output,viewport.width<600?"pv-totals-mobile.png":"pv-totals-desktop.png")});
+      await page.clock.setFixedTime(new Date("2026-11-01T19:00:00Z"));
+      await page.evaluate(()=>{
+        window.pvOriginal={flow:fixtureFlow.photovoltaic,settings:fixtureSettings.photovoltaic};window.pvOffline=true;
+        fixtureFlow.photovoltaic=Array.from({length:4},(_,i)=>({id:"pv-night-"+i,name:"Onduleur nuit "+i,kind:"micro_inverter",nominal_power_w:800,power:`sensor.pv_night_${i}_power`,energy:`sensor.pv_night_${i}_energy`,energy_period:"total"}));
+        fixtureSettings.photovoltaic=Object.fromEntries(fixtureFlow.photovoltaic.map(p=>[p.id,p]));
+        for(const p of fixtureFlow.photovoltaic){fixtureHass.states[p.power]={state:"unavailable",attributes:{unit_of_measurement:"W"}};fixtureHass.states[p.energy]={state:"unavailable",attributes:{unit_of_measurement:"kWh"}};}
+        fixturePanel._energyAt=0;
+      });
+      await page.getByRole("button",{name:"Actualiser",exact:true}).click();
+      await page.locator(".pv-totals").getByText("4,6 kWh",{exact:true}).waitFor();
+      assert.equal(await page.locator(".pv-card .usage-energy .energy-value").count(),4);
+      assert.deepEqual(await page.locator(".pv-card .usage-energy .energy-value").allTextContents(),["1 kWh","1,1 kWh","1,2 kWh","1,3 kWh"]);
+      assert.equal(await page.locator(".pv-card .usage-energy").getByText(/Dernière valeur connue de l’historique/).count(),4);
+      assert.equal(await page.locator(".pv-cumulative .value").textContent(),"4604,6 kWh");
+      assert.equal(await page.locator(".pv-totals .value").first().textContent(),"Indisponible");
+      await page.evaluate(()=>{fixturePanel._dailyHistory={};fixturePanel._energyAt=0;});
+      await page.getByRole("button",{name:"Actualiser",exact:true}).click();
+      await page.locator(".pv-totals").getByText("4,6 kWh",{exact:true}).waitFor();
+      await page.locator(".pv-totals").screenshot({path:path.join(output,viewport.width<600?"pv-night-mobile.png":"pv-night-desktop.png")});
+      await page.evaluate(()=>{window.pvMissingMidnight=true;fixturePanel._energyAt=0;fixturePanel._pvHistory={};});
+      await page.getByRole("button",{name:"Actualiser",exact:true}).click();
+      await page.locator(".pv-totals").getByText("≈ 4,6 kWh",{exact:true}).waitFor();
+      assert.deepEqual(await page.locator(".pv-card .usage-energy .energy-value").allTextContents(),["≈ 1 kWh","≈ 1,1 kWh","≈ 1,2 kWh","≈ 1,3 kWh"]);
+      assert.equal(await page.locator(".pv-card .usage-energy").getByText(/Estimation du jour · référence antérieure à minuit/).count(),4);
+
+      await page.clock.setFixedTime(new Date("2026-11-01T10:00:00Z"));
+      await page.evaluate(()=>{fixtureFlow.photovoltaic=pvOriginal.flow;fixtureSettings.photovoltaic=pvOriginal.settings;window.pvOffline=false;window.pvMissingMidnight=false;fixturePanel._energyAt=0;});
+      await page.getByRole("button",{name:"Actualiser",exact:true}).click();
+
       await page.getByRole("button",{name:"Ajouter un équipement photovoltaïque",exact:true}).click();
       await page.getByRole("textbox",{name:"Nom",exact:true}).fill("Hybride test");
       await page.getByLabel("Type d’équipement",{exact:true}).selectOption("hybrid_inverter");
