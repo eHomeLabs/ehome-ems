@@ -13,7 +13,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN
-from .energy_goal import cycle, counter_kwh, progress, evaluate, allowed_windows, daytime_weather_target, wall
+from .energy_goal import cycle, counter_kwh, progress, evaluate, allowed_windows, wall
 from .f1atb_http import RouterError
 
 LEASE_MINUTES = 2
@@ -57,7 +57,7 @@ class EnergyGoalRuntime:
         self.store = Store(hass, 1, f"{DOMAIN}_energy_goals_{entry.entry_id}")
         self.faults, self.records, self.owned, self.results = {}, {}, {}, {}
         self.day_records = {}
-        self.weather_cache = {}
+        self.daytime_records = {}
         self.manual_full = set()
         self.manual_deadlines = {}
         self.manual_pauses = {}
@@ -67,6 +67,9 @@ class EnergyGoalRuntime:
         data = await self.store.async_load()
         if isinstance(data, dict) and isinstance(data.get("faults"), dict):
             self.faults = {key: value for key, value in data["faults"].items() if key in self.goals and isinstance(value, dict)}
+        if isinstance(data, dict) and isinstance(data.get("daytime_records"), dict):
+            self.daytime_records = {k: v for k, v in data["daytime_records"].items()
+                                    if k in self.goals and isinstance(v, dict)}
         self.unsubscribers = [
             async_track_time_interval(self.hass, self.async_tick, timedelta(seconds=30)),
             self.hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, self.async_stop),
@@ -74,7 +77,7 @@ class EnergyGoalRuntime:
         await self.async_tick()
 
     async def persist(self):
-        await self.store.async_save({"faults": self.faults})
+        await self.store.async_save({"faults": self.faults, "daytime_records": self.daytime_records})
 
     def coordinator(self, goal):
         return self.hass.data.get(DOMAIN, {}).get("router_http", {}).get(self.entry.entry_id, {}).get(goal["router_usage"])
@@ -193,57 +196,37 @@ class EnergyGoalRuntime:
         if current is not None:record["previous"]=current
         return value,quality
 
-    async def weather_goal(self, identifier, goal, now):
-        """Use hourly HA forecast; missing/stale forecast never triggers heating."""
-        if not goal.get("weather_enabled") or goal.get("mode") != "auto":
+    async def daytime_goal(self, identifier, goal, now):
+        """Latch the measured threshold decision once per daytime window/cycle.
+
+        Observation predicts the same decision but control() never sends in it.
+        A restart during the window retains the decision, including a skip.
+        """
+        if not goal.get("weather_enabled"):
             return goal
         zone = ZoneInfo(self.zone)
         local = now.astimezone(zone)
-        midday_start = wall(local.date(), goal["weather_window_start"], zone).astimezone(timezone.utc)
-        midday_end = wall(local.date(), goal["weather_window_end"], zone).astimezone(timezone.utc)
+        midday_start = wall(local.date(), goal.get("weather_window_start", "12:30"), zone).astimezone(timezone.utc)
+        midday_end = wall(local.date(), goal.get("weather_window_end", "14:30"), zone).astimezone(timezone.utc)
         start, deadline = cycle(goal, now, self.zone)
-        if not (start <= midday_start < midday_end <= deadline and now < midday_end):
+        if not (start <= midday_start <= now < midday_end <= deadline):
             return goal
-        entity = goal.get("weather_entity")
-        cached = self.weather_cache.get(entity)
-        if cached is None or now >= cached["expires"]:
-            try:
-                response = await self.hass.services.async_call(
-                    "weather", "get_forecasts", {"entity_id": entity, "type": "hourly"},
-                    blocking=True, return_response=True)
-                forecast = response.get(entity, {}).get("forecast", [])
-                if not isinstance(forecast, list):
-                    forecast = []
-            except Exception:
-                forecast = []
-            cached = {"forecast": forecast, "expires": now + timedelta(minutes=30)}
-            self.weather_cache[entity] = cached
-        forecast = cached["forecast"]
-        selected = None
-        for item in forecast:
-            try:
-                stamp = datetime.fromisoformat(item["datetime"].replace("Z", "+00:00"))
-                if stamp.tzinfo is None:
-                    continue
-                if stamp <= midday_start and (midday_start - stamp) <= timedelta(hours=1):
-                    selected = item
-                    break
-            except (KeyError, TypeError, ValueError, AttributeError):
-                continue
-        if selected is None:
+        # Include settings in the key: changed schedules do not inherit decisions.
+        key = "|".join((deadline.isoformat(), midday_start.isoformat(), midday_end.isoformat(),
+                        goal["energy_entity"], str(goal["goal_kwh"]), str(goal.get("weather_fraction", .5))))
+        decision = self.daytime_records.get(identifier)
+        if decision is None or decision.get("key") != key:
+            result = await self.reading(identifier, goal, now)
+            if result.get("quality") != "valid" or result.get("consumed_kwh") is None:
+                return goal
+            decision = {"key": key, "triggered": result["consumed_kwh"] < goal["goal_kwh"] * goal.get("weather_fraction", .5)}
+            self.daytime_records[identifier] = decision
+            await self.persist()
+        if not decision.get("triggered"):
             return goal
-        # Forecast decision uses only predicted weather, never current condition.
-        rain = selected.get("precipitation_probability")
-        try:
-            rain = float(rain) if rain is not None else None
-        except (ValueError, TypeError):
-            rain = None
-        condition = selected.get("condition")
-        if daytime_weather_target(goal["goal_kwh"], goal["weather_fraction"], 0, condition, rain) in (None, 0):
-            return goal
-        return {**goal, "goal_kwh": goal["goal_kwh"] * goal["weather_fraction"],
-                "window_start": goal["weather_window_start"], "window_end": goal["weather_window_end"],
-                "_weather_stage": True}
+        return {**goal, "window_start": goal.get("weather_window_start", "12:30"),
+                "window_end": goal.get("weather_window_end", "14:30"), "_daytime_stage": True,
+                "_daytime_expires": midday_end.isoformat()}
 
     async def reading(self, identifier, goal, now):
         start, end = cycle(goal, now, self.zone)
@@ -269,6 +252,11 @@ class EnergyGoalRuntime:
         if current is not None:
             record["previous"] = current
         result = evaluate(goal, now, self.zone, consumed, running=identifier in self.owned)
+        if goal.get("_daytime_stage"):
+            if now >= datetime.fromisoformat(goal["_daytime_expires"]):
+                result.update(should_heat=False, reason="waiting_window")
+            elif result.get("missing_kwh") is not None and result["missing_kwh"] > 0:
+                result.update(should_heat=True, reason="daytime_complement_due", latest_start=now.isoformat())
         if goal.get("_manual_full") and result.get("missing_kwh") is not None:
             if result["missing_kwh"] > 0:
                 result.update(should_heat=True, reason="manual_full_due")
@@ -394,9 +382,9 @@ class EnergyGoalRuntime:
                     if identifier in self.manual_full and now >= self.manual_deadlines.get(identifier, now):
                         self.manual_full.discard(identifier)
                         self.manual_deadlines.pop(identifier, None)
-                    stage_goal = self.manual_goal(identifier, goal, now) if identifier in self.manual_full else await self.weather_goal(identifier, goal, now)
+                    stage_goal = self.manual_goal(identifier, goal, now) if identifier in self.manual_full else await self.daytime_goal(identifier, goal, now)
                     result = await self.reading(identifier, stage_goal, now)
-                    result["weather_stage"] = bool(stage_goal.get("_weather_stage"))
+                    result["daytime_stage"] = bool(stage_goal.get("_daytime_stage"))
                     result["manual_full"] = bool(stage_goal.get("_manual_full"))
                     result["cycle_goal_kwh"] = goal["goal_kwh"]
                     pause = self.manual_pauses.get(identifier)

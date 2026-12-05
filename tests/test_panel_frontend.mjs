@@ -241,3 +241,16 @@ test("PV midnight offline reference is explicitly an estimate and never feeds ap
   assert.equal(dailyEnergy({energy_period:"total"},{state:"unavailable",attributes:{unit_of_measurement:"kWh"}},history,start,now),null);
   assert.equal(photovoltaicEnergy({energy_period:"total"},null,[row(0,1000)],start,now).daily_kwh,null);
 });
+
+
+test("daily statistics distinguish a lifetime meter from today's consumption including live tail", async()=>{
+ const {dailyFromStatistics}=await import("../custom_components/ehome_ems/frontend/ehome-panel.mjs");
+ const start=Date.UTC(2026,11,5),now=start+600000;
+ const rows=[{start,end:start+300000,state:50.44,change:.03}];
+ assert.equal(dailyFromStatistics(rows,50.47,"kWh",start,now),.06);
+ assert.equal(dailyFromStatistics(rows,50470,"Wh",start,now),.06);
+ assert.equal(dailyFromStatistics([{...rows[0],change:0,state:50.47}],50.47,"kWh",start,now),0);
+ for(const records of [[],[{...rows[0],start:start+1}], [{...rows[0],change:null}], [{...rows[0],change:-1}]])assert.equal(dailyFromStatistics(records,50.47,"kWh",start,now),null);
+ assert.equal(dailyFromStatistics(rows,0,"kWh",start,now),null);
+ assert.equal(dailyFromStatistics(rows,NaN,"kWh",start,now),null);
+});

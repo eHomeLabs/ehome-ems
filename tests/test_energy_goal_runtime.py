@@ -66,6 +66,53 @@ class GoalRuntimeTests(IsolatedAsyncioTestCase):
         self.assertIsNone(result['latest_start'])
         self.assertFalse(result['running'])
 
+    async def daytime_setup(self, consumed=0.37, mode="auto"):
+        await self.rt.async_stop();self.client.writes.clear();self.client.force_minutes=0
+        self.clock=at('2026-11-03T12:30:00+01:00')
+        self.energy.state=str(100+consumed)
+        self.goal.update(weather_enabled=True,weather_window_start="12:30",weather_window_end="14:30",weather_fraction=.5,mode=mode)
+        self.rt=self.make_runtime();await self.rt.async_start()
+
+    async def test_daytime_starts_immediately_and_does_not_stop_at_half_target(self):
+        await self.daytime_setup()
+        self.assertTrue(self.rt.results['h']['daytime_stage'])
+        self.assertEqual(self.rt.results['h']['reason'],'daytime_complement_due')
+        self.assertEqual(self.client.writes,[(0,2)])
+        self.energy.state='101.6';self.advance();await self.rt.async_tick()
+        self.assertTrue(self.rt.results['h']['running'])
+        self.assertEqual(self.rt.results['h']['goal_kwh'],3)
+        self.energy.state='103';self.advance();await self.rt.async_tick()
+        self.assertFalse(self.rt.results['h']['running'])
+        self.assertEqual(self.client.writes[-1],(0,0))
+
+    async def test_daytime_decision_survives_reload_above_threshold(self):
+        await self.daytime_setup()
+        self.energy.state='101.6';self.advance();await self.rt.async_tick()
+        await self.rt.async_stop();self.client.force_minutes=0
+        self.rt=self.make_runtime();await self.rt.async_start()
+        self.assertTrue(self.rt.results['h']['running'])
+
+    async def test_daytime_at_threshold_skips_and_night_still_completes(self):
+        await self.daytime_setup(1.5)
+        self.assertFalse(self.rt.results['h']['running']);self.assertEqual(self.client.writes,[])
+        self.clock=at('2026-11-04T06:30:00+01:00');await self.rt.async_tick()
+        self.assertTrue(self.rt.results['h']['running'])
+        self.assertFalse(self.rt.results['h']['daytime_stage'])
+
+    async def test_daytime_window_end_releases_and_observation_never_writes(self):
+        await self.daytime_setup()
+        self.clock=at('2026-11-03T14:30:00+01:00');self.client.force_minutes=0
+        await self.rt.async_tick();self.assertFalse(self.rt.results['h']['running'])
+        await self.daytime_setup(mode="observe")
+        self.assertEqual(self.client.writes,[])
+        self.assertTrue(self.rt.results['h']['should_heat'])
+
+    async def test_daytime_missing_counter_never_triggers(self):
+        await self.daytime_setup(consumed=1.5)
+        self.rt.daytime_records.clear();self.energy.state='unavailable';await self.rt.async_tick()
+        self.assertEqual(self.client.writes,[])
+        self.assertFalse(self.rt.results['h']['running'])
+
     async def test_today_and_cycle_have_independent_baselines(self):
         async def history(hass,entity,start,end):
             return (100.,100.,'valid') if start.hour==6 else (100.5,100.5,'valid')
