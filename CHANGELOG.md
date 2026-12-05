@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.23
+
+- Ouvre directement la fiche native Home Assistant sur les puissances et énergies cliquées.
+
+- Remplace le critère météo par un seuil d’énergie mesurée pour le complément HC de journée.
+- Démarre immédiatement sous le seuil et vise l’objectif total, avec décision persistée.
+- Privilégie les statistiques Recorder pour distinguer l’énergie quotidienne du cumul des appareils et calculer leur coût.
+
+Détails : [release 0.2.23](docs/RELEASE_0_2_23.md).
+
 ## 0.2.22
 
 - Récupère les dernières énergies photovoltaïques valides dans History/Recorder lorsque les onduleurs sont indisponibles, sans en déduire une puissance nulle.

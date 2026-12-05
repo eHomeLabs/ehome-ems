@@ -1,4 +1,4 @@
-Version actuelle : **0.2.20** — [notes et procédure de mise à jour](RELEASE_0_2_20.md).
+Version actuelle : **0.2.23** — [notes et procédure de mise à jour](RELEASE_0_2_23.md).
 
 # Installer et mettre à jour eHome EMS 0.2.11
 

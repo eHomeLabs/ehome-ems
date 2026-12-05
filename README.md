@@ -6,7 +6,7 @@
 
 Une intégration Home Assistant pour comprendre la production solaire, la consommation réelle de la maison, les échanges réseau, le stockage et les appareils. Elle utilise les entités déjà présentes dans HA et fournit son panneau sans YAML à recopier.
 
-**[Version 0.2.22](https://github.com/eHomeLabs/ehome-ems/releases/tag/v0.2.22)** — Cumuls photovoltaïques consultables quand les onduleurs sont hors ligne. [Détails et mise à jour](docs/RELEASE_0_2_22.md).
+**[Version 0.2.23](https://github.com/eHomeLabs/ehome-ems/releases/tag/v0.2.23)** — Complément HC de journée sans météo et énergie quotidienne des appareils. [Détails et mise à jour](docs/RELEASE_0_2_23.md).
 
 [Installer](docs/INSTALLATION.md) · [Wiki illustré](docs/wiki/Home.md) · [Conso Maison](docs/CONSOMMATION_MAISON.md) · [Changelog](CHANGELOG.md) · [Feuille de route](docs/ROADMAP.md)
 

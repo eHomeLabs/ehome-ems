@@ -299,7 +299,7 @@ async def validate(config_dir):
                 await hass.async_block_till_done()
                 preserved = await command({"type": "lovelace/config", "url_path": copy_path})
                 assert preserved["title"] == "Preserved custom title"
-                asset = await session.get(f"http://127.0.0.1:{port}/ehome_ems_panel_0.2.22.js")
+                asset = await session.get(f"http://127.0.0.1:{port}/ehome_ems_panel_0.2.23.js")
                 assert asset.status == 200
                 assert "javascript" in asset.headers.get("Content-Type", "")
                 assert "ehome-ems-panel" in await asset.text()
@@ -314,9 +314,14 @@ async def validate(config_dir):
                 assert await house_asset.read() == (ROOT / "custom_components/ehome_ems/frontend/assets/house.webp").read_bytes()
                 snapshot = await command({"type": "ehome_ems/dashboard", "entry_id": entry.entry_id})
                 assert solar_id in snapshot["bindings"]
-                assert snapshot["version"] == "0.2.22"
-                assert PANEL_TAG == "ehome-ems-panel-0-2-22"
-                assert PANEL_URL == "/ehome_ems_panel_0.2.22.js"
+                statistics = await command({"type":"recorder/statistics_during_period",
+                    "start_time":(datetime.now(timezone.utc)-timedelta(days=1)).isoformat(),
+                    "statistic_ids":["sensor.sim_coffee_total"], "period":"5minute",
+                    "types":["change","state"], "units":{"energy":"kWh"}})
+                assert isinstance(statistics, dict)
+                assert snapshot["version"] == "0.2.23"
+                assert PANEL_TAG == "ehome-ems-panel-0-2-23"
+                assert PANEL_URL == "/ehome_ems_panel_0.2.23.js"
                 assert snapshot["flow"]["entities"]["solar_power"] == solar_id
                 hass.states.async_set("sensor.sim_pv_new", "2.1", {"unit_of_measurement": "kW", "device_class": "power"})
                 old_revision = snapshot["revision"]

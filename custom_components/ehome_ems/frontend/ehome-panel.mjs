@@ -111,7 +111,7 @@ export function productIcon(config={}) {
   return "mdi:power-plug";
 }
 // Managed view uses authenticated HA state; editable copies use public WS APIs.
-export const UI_VERSION = "0.2.22";
+export const UI_VERSION = "0.2.23";
 export const PANEL_TAG = `ehome-ems-panel-${UI_VERSION.replaceAll(".", "-")}`;
 export const FLOW_MIN_WATTS = 10;
 export function flowActive(states, entity) {
@@ -178,6 +178,24 @@ export function dailyFromCounter(records, current, unit, start, now=Date.now()) 
   let previous=baseline.value,total=0;
   for(const p of [...points.filter(p=>p.time>start),{time:now,value:current*factor(unit)}]){const delta=p.value-previous;total+=delta>=-0.000001?Math.max(0,delta):p.value;previous=p.value;}
   return Math.round(total*1000000)/1000000;
+}
+export function dailyFromStatistics(records, current, unit, start, now=Date.now()) {
+  const factor={Wh:.001,kWh:1}[unit];
+  if(!factor||!Number.isFinite(current)||current<0||!Array.isArray(records)||!records.length)return null;
+  const timestamp=t=>typeof t==="number"?t:Date.parse(t);
+  const rows=records.filter(r=>timestamp(r.start)>=start&&timestamp(r.end)<=now).sort((a,b)=>timestamp(a.start)-timestamp(b.start));
+  // Complete midnight coverage is required; gaps never become zero usage.
+  if(!rows.length||timestamp(rows[0].start)!==start)return null;
+  let energy=0,previousEnd=start;
+  for(const row of rows){
+    if(timestamp(row.start)!==previousEnd||typeof row.change!=="number"||!Number.isFinite(row.change)||row.change<0)return null;
+    energy+=row.change;previousEnd=timestamp(row.end);
+  }
+  const last=rows.at(-1),state=last.state;
+  if(typeof state!=="number"||!Number.isFinite(state)||state<0||current*factor+1e-6<state)return null;
+  // Recorder statistics are requested in kWh. Include the unfinished interval
+  // from the live meter rather than dropping the latest few minutes.
+  return Math.round((energy+Math.max(0,current*factor-state))*1e6)/1e6;
 }
 export function dailyEnergy(config, state, records, start, now=Date.now()) {
   if(!state||config.energy_period==="session")return null;
@@ -610,7 +628,7 @@ export class EhomeEmsPanel extends BaseElement {
     if(!this._hass?.callApi||this._energyBusy)return;
     const start=this._dayStart(),ids=[...new Set([...(this._snapshotData?.flow?.usages||[]),...(this._snapshotData?.flow?.photovoltaic||[])].filter(u=>u.energy&&u.energy_period!=="session").map(u=>u.energy))].slice(0,100),sources=ids.map(id=>this._snapshotData?.bindings?.[id]?.source||id),key=JSON.stringify([start,sources]);
     if(key===this._energyKey && Date.now()-(this._energyAt||0)<300000)return;
-    this._energyKey=key;this._energyStart=start;this._energyBusy=true;this._energyAt=Date.now();this._dailyHistory={};this._pvHistory={};
+    this._energyKey=key;this._energyStart=start;this._energyBusy=true;this._energyAt=Date.now();this._dailyHistory={};this._pvHistory={};this._dailyStatistics={};
     const pvIds=[...new Set((this._snapshotData?.flow?.photovoltaic||[]).filter(p=>p.energy&&p.energy_period!=="session").map(p=>p.energy))].slice(0,100);
     const usageIds=[...new Set((this._snapshotData?.flow?.usages||[]).filter(p=>p.energy&&p.energy_period!=="session").map(p=>p.energy))].slice(0,100);
     const read=async(requestIds,from)=>{
@@ -619,8 +637,11 @@ export class EhomeEmsPanel extends BaseElement {
       try{return await this._hass.callApi("GET",`history/period/${new Date(from).toISOString()}?filter_entity_id=${encodeURIComponent([...new Set(entities)].join(","))}&end_time=${new Date().toISOString()}&minimal_response&significant_changes_only=0`);}catch{return [];}
     };
     try{
-      const [daily,pv]=await Promise.all([read(usageIds,start),read(pvIds,start-36*3600000)]);
+      const cumulative=(this._snapshotData?.flow?.usages||[]).filter(u=>u.energy&&u.energy_period!=="today"&&u.energy_period!=="session").map(u=>this._snapshotData?.bindings?.[u.energy]?.source||u.energy);
+      const statistics=cumulative.length&&this._hass?.callWS?this._hass.callWS({type:"recorder/statistics_during_period",start_time:new Date(start).toISOString(),end_time:new Date().toISOString(),statistic_ids:[...new Set(cumulative)],period:"5minute",types:["change","state"],units:{energy:"kWh"}}).catch(()=>({})):Promise.resolve({});
+      const [daily,pv,stats]=await Promise.all([read(usageIds,start),read(pvIds,start-36*3600000),statistics]);
       if(this._energyKey!==key)return;
+      this._dailyStatistics=stats||{};
       for(const [response,target,requestIds] of [[daily,this._dailyHistory,usageIds],[pv,this._pvHistory,pvIds]])
         for(const records of Array.isArray(response)?response:[])
           for(const id of requestIds.filter(id=>(this._snapshotData?.bindings?.[id]?.source||id)===records[0]?.entity_id))target[id]=records;
@@ -639,6 +660,10 @@ export class EhomeEmsPanel extends BaseElement {
     if(value===null)return null;
     const start=this._dayStart(),rows=this._dailyHistory?.[config.energy];
     const records=this._energyStart===start&&rows?.[0]?.entity_id===source?rows:undefined;
+    if(config.energy_period!=="today"){
+      const measured=dailyFromStatistics(this._dailyStatistics?.[source],value,state?.attributes?.unit_of_measurement,start);
+      if(measured!==null)return measured;
+    }
     return dailyEnergy(config,state,records,start);
   }
 
@@ -1084,10 +1109,10 @@ export class EhomeEmsPanel extends BaseElement {
     root.append(this._node("h2",this._t("Stratégie de chauffe du cumulus","Water-heater heating strategy")),
       this._node("p",this._t("Le cycle va de l’échéance de la veille à celle du jour : le solaire reçu avant minuit compte pour le matin suivant. Le complément réseau est limité au créneau autorisé. Un objectif en kWh ne mesure pas la chaleur restante.","The cycle runs from yesterday’s deadline to today’s: solar received before midnight counts towards the following morning. Grid top-up stays within its allowed window. A kWh target is not remaining heat."),"note"));
     const stateBox=this._node("div",undefined,"goal-results");stateBox.setAttribute("aria-live","polite");
-    const reasons={lease_too_short:["Fin du créneau : aucun nouveau forçage","Window ending: no new override"],target_reached:["Objectif atteint","Target reached"],solar_priority:["Priorité au solaire","Solar priority"],waiting_window:["En attente du créneau autorisé","Waiting for allowed window"],complement_due:["Complément nécessaire maintenant","Top-up needed now"],insufficient_window:["Créneau insuffisant pour atteindre l’objectif","Window too short to reach target"],energy_unavailable:["Énergie du cycle indisponible","Cycle energy unavailable"],baseline_missing:["Référence de début de cycle absente dans History/Recorder","Cycle-start baseline missing from History/Recorder"],history_unavailable:["History/Recorder indisponible","History/Recorder unavailable"],counter_reset:["Baisse du compteur détectée : vérifier la source ; complément suspendu","Counter decrease detected: check source; top-up suspended"],stale_energy:["Compteur d’énergie trop ancien : complément suspendu","Energy counter too old: top-up suspended"],stale_energy_idle_confirmed:["Compteur stable · puissance au repos confirmée","Stable counter · idle power confirmed"],manual_full_due:["Full · complément en cours","Full · goal top-up in progress"],manual_timed_override:["Forçage manuel temporisé · automatique en pause","Timed manual override · automatic paused"],manual_override:["Commande manuelle prioritaire : cycle suspendu","Manual override takes priority: cycle suspended"],command_unconfirmed:["Commande non confirmée : vérifier puis réarmer","Unconfirmed command: check and re-arm"],runtime_unavailable:["Suivi interrompu : vérifier puis réarmer si nécessaire","Monitoring interrupted: check and re-arm if needed"],router_requires_full_opening:["Configurer la marche forcée du F1ATB à 100 %","Set F1ATB forced opening to 100%"],router_unavailable:["Routeur indisponible","Router unavailable"],router_already_managed:["Action déjà gérée par un autre objectif","Action already managed by another goal"],configuration_changed:["Configuration modifiée : rechargement nécessaire","Configuration changed: reload required"]};
+    const reasons={daytime_complement_due:["Complément HC de journée en cours","Daytime off-peak top-up due"],lease_too_short:["Fin du créneau : aucun nouveau forçage","Window ending: no new override"],target_reached:["Objectif atteint","Target reached"],solar_priority:["Priorité au solaire","Solar priority"],waiting_window:["En attente du créneau autorisé","Waiting for allowed window"],complement_due:["Complément nécessaire maintenant","Top-up needed now"],insufficient_window:["Créneau insuffisant pour atteindre l’objectif","Window too short to reach target"],energy_unavailable:["Énergie du cycle indisponible","Cycle energy unavailable"],baseline_missing:["Référence de début de cycle absente dans History/Recorder","Cycle-start baseline missing from History/Recorder"],history_unavailable:["History/Recorder indisponible","History/Recorder unavailable"],counter_reset:["Baisse du compteur détectée : vérifier la source ; complément suspendu","Counter decrease detected: check source; top-up suspended"],stale_energy:["Compteur d’énergie trop ancien : complément suspendu","Energy counter too old: top-up suspended"],stale_energy_idle_confirmed:["Compteur stable · puissance au repos confirmée","Stable counter · idle power confirmed"],manual_full_due:["Full · complément en cours","Full · goal top-up in progress"],manual_timed_override:["Forçage manuel temporisé · automatique en pause","Timed manual override · automatic paused"],manual_override:["Commande manuelle prioritaire : cycle suspendu","Manual override takes priority: cycle suspended"],command_unconfirmed:["Commande non confirmée : vérifier puis réarmer","Unconfirmed command: check and re-arm"],runtime_unavailable:["Suivi interrompu : vérifier puis réarmer si nécessaire","Monitoring interrupted: check and re-arm if needed"],router_requires_full_opening:["Configurer la marche forcée du F1ATB à 100 %","Set F1ATB forced opening to 100%"],router_unavailable:["Routeur indisponible","Router unavailable"],router_already_managed:["Action déjà gérée par un autre objectif","Action already managed by another goal"],configuration_changed:["Configuration modifiée : rechargement nécessaire","Configuration changed: reload required"]};
     const draw=values=>{stateBox.replaceChildren();for(const goal of (values||[]).filter(goal=>identifiers.includes(goal.id))){const card=this._node("div",undefined,"card"),label=reasons[goal.reason]||[goal.reason,goal.reason];card.append(this._node("h3",goal.name),this._node("p",(goal.mode==="auto"?this._t("Automatique","Automatic"):this._t("Observation","Observation"))+" · "+this._t(...label)));
       if(goal.goal_kwh!==undefined)card.append(this._node("p",this._t("Objectif : ","Target: ")+displayNumber(goal.goal_kwh,this._hass?.language)+" kWh · "+this._t("Reçu sur le cycle : ","Received this cycle: ")+(goal.consumed_kwh==null?this._t("Indisponible","Unavailable"):displayNumber(goal.consumed_kwh,this._hass?.language)+" kWh")));
-      if(goal.weather_stage)card.append(this._node("p",this._t("Complément météo HC · objectif intermédiaire : ","Weather off-peak top-up · intermediate target: ")+displayNumber(goal.goal_kwh,this._hass?.language)+" kWh / "+displayNumber(goal.cycle_goal_kwh,this._hass?.language)+" kWh","note"));
+      if(goal.daytime_stage)card.append(this._node("p",this._t("Complément HC de journée · objectif : ","Daytime off-peak top-up · target: ")+displayNumber(goal.goal_kwh,this._hass?.language)+" kWh / "+displayNumber(goal.cycle_goal_kwh,this._hass?.language)+" kWh","note"));
       if(goal.manual_full)card.append(this._node("p",this._t("Mode Full : chauffe pilotée jusqu’à l’objectif du cycle ou à 07h.","Full mode: controlled heating until the cycle target or 07:00."),"note"));
       if(goal.missing_kwh!=null)card.append(this._node("p",this._t("À compléter : ","Top-up needed: ")+displayNumber(goal.missing_kwh,this._hass?.language)+" kWh · "+this._t("Chauffe estimée : ","Estimated heating: ")+goal.needed_minutes+" min"));
       const day=this._node("p",this._t("Énergie consommée aujourd’hui (depuis minuit) : ","Energy consumed today (since midnight): ")+(goal.day_energy_kwh===null||goal.day_energy_kwh===undefined?this._t("Indisponible","Unavailable"):displayNumber(goal.day_energy_kwh,this._hass.language)+" kWh"),"note");this._historyLink(day,goal.energy_entity);card.append(day);
@@ -1138,12 +1163,10 @@ export class EhomeEmsPanel extends BaseElement {
       add("counter_confirmed","Je confirme que ce compteur est cumulatif et ne se remet pas à zéro à minuit","I confirm this is a lifetime counter with no midnight reset","checkbox",false);
       const heaterPower=add("power_entity","Puissance réelle du cumulus (facultative)","Actual heater power (optional)","text",usage.power||"");
       this._entityPicker(heaterPower.parentElement,heaterPower,Object.entries(this._hass?.states||{}).filter(([id,state])=>id.startsWith("sensor.")&&["W","kW"].includes(state.attributes?.unit_of_measurement)).map(([id,state])=>[id,(state.attributes?.friendly_name||id)+" · "+id]),()=>usage.name);
-      add("weather_enabled","Activer le complément météo en heures creuses","Enable weather-triggered off-peak top-up","checkbox",false);
-      const weatherOptions=[["",this._t("Choisir une entité météo","Choose weather entity")],...Object.entries(this._hass?.states||{}).filter(([id])=>id.startsWith("weather.")).map(([id,state])=>[id,(state.attributes?.friendly_name||id)+" · "+id])];
-      add("weather_entity","Entité de prévision météo","Weather forecast entity","text","",weatherOptions);
-      for(const [key,fr,en,value] of [["weather_window_start","Début du créneau météo HC","Weather off-peak window starts","12:30"],["weather_window_end","Fin du créneau météo HC","Weather off-peak window ends","14:30"]])add(key,fr,en,"time",value);
-      const fraction=add("weather_fraction","Fraction minimale de l’objectif en cas de mauvais temps (0,5 = 50 %)","Minimum target fraction on poor weather (0.5 = 50%)","number",0.5);Object.assign(fraction,{min:"0.01",max:"1",step:"0.01"});
-      form.append(this._node("p",this._t("Sur prévision horaire de pluie ou ciel couvert, viser la fraction choisie pendant ce créneau. Le complément HC de nuit vise toujours l’objectif total. Sans prévision exploitable, aucun complément météo.","On hourly forecast of rain or overcast skies, target the selected fraction during this window. Night off-peak top-up still targets the full cycle. No forecast means no weather-triggered heating."),"note"));
+      add("weather_enabled","Activer le complément HC de journée","Enable daytime off-peak top-up","checkbox",false);
+      for(const [key,fr,en,value] of [["weather_window_start","Début du complément HC de journée","Daytime off-peak window starts","12:30"],["weather_window_end","Fin du complément HC de journée","Daytime off-peak window ends","14:30"]])add(key,fr,en,"time",value);
+      const fraction=add("weather_fraction","Seuil de déclenchement (0,5 = 50 % de l’objectif)","Trigger threshold (0.5 = 50% of target)","number",0.5);Object.assign(fraction,{min:"0.01",max:"1",step:"0.01"});
+      form.append(this._node("p",this._t("Au début du créneau, si l’énergie du cycle est sous le seuil, forcer immédiatement jusqu’à l’objectif total ou la fin du créneau. Le passage du seuil ne coupe pas la chauffe. Sans condition météo. Le complément HC de nuit reste actif.","At window start, cycle energy below the threshold starts an immediate top-up to the full target or window end. Passing the threshold does not stop heating. No weather condition. Night off-peak top-up remains active."),"note"));
 
       add("router_usage","Routeur F1ATB HTTP à commander","F1ATB HTTP router to control","text",routers.length===1?routers[0][0]:"",[["",this._t("Non associé · observation seulement","Not mapped · observation only")],...routers.map(([key,u])=>[key,u.name])]);
       form.append(this._node("p",this._t("L’activation du mode automatique autorise de vrais compléments réseau dans ce créneau. Choisir le compteur du seul cumulus. L’ouverture de marche forcée F1ATB doit être à 100 %. Une seule échéance par cycle ; le thermostat et les protections restent ceux du cumulus.","Enabling automatic mode permits real grid top-ups within this window. Choose the water-heater-only counter. F1ATB forced opening must be 100%. One deadline per cycle; thermostat and protections remain with the water heater."),"note"));
@@ -1630,39 +1653,24 @@ export class EhomeEmsPanel extends BaseElement {
   _historyLink(element,entities) {
     const ids=[...new Set((Array.isArray(entities)?entities:[entities]).filter(Boolean))];if(!ids.length)return;
     element.classList.add("history-value");element.tabIndex=0;element.setAttribute("role","button");
-    element.setAttribute("aria-label",this._t("Afficher l’historique","Show history"));
+    element.setAttribute("aria-label",this._t("Afficher les statistiques Home Assistant","Show Home Assistant statistics"));
     element.addEventListener("click",event=>{event.stopPropagation();if(!this._dialog?.open)this._openHistory(ids);});
     element.addEventListener("keydown",event=>{if(!event.shiftKey&&(event.key==="Enter"||event.key===" ")){event.preventDefault();event.stopPropagation();this._openHistory(ids);}});
   }
   async _openHistory(entities) {
     if(this._dialog?.open)return;
-    const ids=[...new Set(entities.map(id=>this._snapshotData?.bindings?.[id]?.source||id))];
+    const ids=[...new Set(entities.map(id=>this._snapshotData?.bindings?.[id]?.source||id).filter(Boolean))];
+    const open=id=>this.dispatchEvent(new CustomEvent("hass-more-info",{detail:{entityId:id},bubbles:true,composed:true}));
+    if(ids.length===1){open(ids[0]);return;}
+    if(!ids.length)return;
+    // An aggregate has no native entity: select its source, then open HA.
     const dialog=this._node("dialog",undefined,"reading-history");this._dialog=dialog;
-    const title=this._node("h2",this._t("Historique des mesures","Reading history"));dialog.setAttribute("aria-label",title.textContent);
-    const controls=this._node("div",undefined,"actions"),body=this._node("div");let request=0;
-    const draw=async hours=>{
-      const token=++request;body.replaceChildren(this._node("p",this._t("Chargement…","Loading…")));
-      try{
-        const end=Date.now(),start=end-hours*3600000;
-        const rows=await this._hass.callApi("GET",`history/period/${new Date(start).toISOString()}?filter_entity_id=${encodeURIComponent(ids.join(","))}&end_time=${new Date(end).toISOString()}&minimal_response&significant_changes_only=0`);
-        if(token!==request||!dialog.open)return;body.replaceChildren();
-        for(const id of ids){
-          const state=this._hass.states[id],unit=state?.attributes?.unit_of_measurement||"",section=this._node("section",undefined,"history-series");
-          section.append(this._node("h3",(state?.attributes?.friendly_name||id)+" · "+unit));
-          const records=(rows||[]).find(r=>r[0]?.entity_id===id)||[],segments=historySegments(records),values=segments.flat().map(p=>p.value);
-          if(!values.length)section.append(this._node("p",this._t("Aucun historique disponible. Vérifiez Recorder et sa rétention.","No history available. Check Recorder and retention."),"note"));
-          else{
-            const lo=values.reduce((a,b)=>Math.min(a,b),Infinity),hi=values.reduce((a,b)=>Math.max(a,b),-Infinity),span=hi-lo||1,svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox","0 0 760 200");svg.setAttribute("role","img");svg.setAttribute("aria-label",(state?.attributes?.friendly_name||id)+" · "+lo+"–"+hi+" "+unit);
-            for(const segment of segments){const step=Math.max(1,Math.ceil(segment.length/3000)),points=segment.filter((p,i)=>i%step===0||i===segment.length-1).map(p=>[Math.max(0,Math.min(760,(p.time-start)/(end-start)*760)),180-(p.value-lo)/span*160]);const path=document.createElementNS(svg.namespaceURI,"path");path.setAttribute("d",points.map(([x,y],i)=>(i?"L":"M")+x+","+y).join(" "));path.setAttribute("fill","none");path.setAttribute("stroke","#5bb8ff");path.setAttribute("stroke-width","2");svg.append(path);}
-            section.append(this._node("p",new Date(start).toLocaleString(this._hass.language)+" → "+new Date(end).toLocaleString(this._hass.language),"note"),svg,this._node("p",this._t("Minimum : ","Minimum: ")+displayNumber(lo,this._hass.language)+" · Max : "+displayNumber(hi,this._hass.language)+" "+unit,"note"));
-          }
-          section.append(this._button(this._t("Ouvrir la fiche Home Assistant","Open Home Assistant details"),()=>{dialog.close();this.dispatchEvent(new CustomEvent("hass-more-info",{detail:{entityId:id},bubbles:true,composed:true}));}));body.append(section);
-        }
-        body.append(this._node("p",this._t("Historique des sources d’origine. Un compteur cumulé affiche son cumul ; le total du jour est calculé séparément. Pour un total, les sources sont affichées individuellement, sans addition de périmètres.","Original source history. A cumulative counter shows its total; today’s energy is calculated separately. For an aggregate, sources are shown individually."),"note"));
-      }catch{if(token===request)body.replaceChildren(this._node("p",this._t("Historique indisponible : connexion ou Recorder à vérifier.","History unavailable: check connection or Recorder."),"note warn"));}
-    };
-    controls.append(this._button("24 h",()=>draw(24)),this._button("7 j",()=>draw(168)),this._button(this._t("Fermer","Close"),()=>dialog.close()));dialog.append(title,controls,body);
-    dialog.addEventListener("close",()=>{request++;dialog.remove();if(this._dialog===dialog)this._dialog=null;});this.shadowRoot.append(dialog);dialog.showModal();await draw(24);
+    const title=this._t("Choisir une source Home Assistant","Choose a Home Assistant source");
+    dialog.setAttribute("aria-label",title);dialog.append(this._node("h2",title));
+    for(const id of ids)dialog.append(this._button(this._hass?.states?.[id]?.attributes?.friendly_name||id,()=>{dialog.close();open(id);}));
+    dialog.append(this._button(this._t("Fermer","Close"),()=>dialog.close()));
+    dialog.addEventListener("close",()=>{dialog.remove();if(this._dialog===dialog)this._dialog=null;});
+    this.shadowRoot.append(dialog);dialog.showModal();
   }
   _alerts() {
     const root=this._node("section",undefined,"card alerts-panel");root.append(this._node("h2",this._t("Alertes et Notifications","Alerts and Notifications")),this._node("p",this._t("Configurez les seuils et le destinataire HA. Aucune alerte n’est activée par défaut. Import quotidien : une notification par jour ; puissance et indisponibilité : une par épisode.","Configure thresholds and HA notification service. Alerts are disabled by default. Daily import: once per day; power and unavailability: once per episode."),"note"));

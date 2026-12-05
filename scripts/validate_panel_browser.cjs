@@ -47,6 +47,10 @@ async function equipmentMenu(page,name) {
       const fridgeSummary=page.locator(".load-grid .kpi").filter({has:page.getByText("Frigo",{exact:true})});
       await fridgeSummary.getByText("0,81 kWh aujourd’hui",{exact:true}).waitFor();
       assert.ok((await fridgeSummary.locator(".cost").textContent()).includes("0,17"));
+      const coffeeSummary=page.locator(".load-grid .kpi").filter({has:page.getByText("Cafetière Démo",{exact:true})});
+      await coffeeSummary.getByText("0,06 kWh aujourd’hui",{exact:true}).waitFor();
+      assert.ok((await coffeeSummary.locator(".cost").textContent()).includes("0,01"));
+      assert.ok(!(await coffeeSummary.textContent()).includes("50,47 kWh aujourd’hui"));
       const carSummary=page.locator(".load-grid .kpi").filter({has:page.getByText("Véhicule",{exact:true})});
       assert.equal(await carSummary.getByText("0 kWh aujourd’hui",{exact:true}).count(),1);
       assert.ok((await carSummary.locator(".cost").textContent()).includes("0,00"));
@@ -58,11 +62,14 @@ async function equipmentMenu(page,name) {
       assert.ok((await page.locator(".flow-solar .flow-day-energy").textContent()).includes("kWh"));
       assert.equal(await page.locator(".flow .cost").count(),0);
       assert.ok((await page.locator(".situation-comment").textContent()).length>40);
+      await page.evaluate(()=>fixturePanel.addEventListener("hass-more-info",event=>window.nativeEntity=event.detail.entityId));
       await page.locator(".kpis .value.history-value").first().click();
-      await page.getByRole("dialog",{name:"Historique des mesures",exact:true}).waitFor();
-      await page.locator(".reading-history svg").first().waitFor();
-      await page.getByRole("button",{name:"7 j",exact:true}).click();
-      await page.getByRole("button",{name:"Fermer",exact:true}).click();
+      assert.equal(await page.evaluate(()=>window.nativeEntity),"sensor.pv_source");
+      assert.equal(await page.locator(".reading-history").count(),0);
+      await coffeeSummary.locator(".overview-daily-energy").click();
+      assert.equal(await page.evaluate(()=>window.nativeEntity),"sensor.coffee_energy");
+      await coffeeSummary.locator(".value.history-value").press("Enter");
+      assert.equal(await page.evaluate(()=>window.nativeEntity),"sensor.coffee_power");
       assert.equal(await page.evaluate(()=>calls.filter(c=>/save|command|control/.test(c.type)).length),0);
       await page.getByRole("button",{name:"Configuration",exact:true}).click();
       assert.equal(await page.locator(".settings-shortcuts button").filter({hasText:/^Modifier /}).count(),0);
@@ -113,7 +120,7 @@ async function equipmentMenu(page,name) {
 
       assert.equal(await page.locator(".flow-links path.active").count(), 3);
       assert.equal(await page.locator(".flow-grid").evaluate(el=>getComputedStyle(el).color),"rgb(88, 174, 255)");
-      assert.equal(await page.evaluate(() => document.querySelector("ehome-ems-panel-0-2-22").shadowRoot.querySelector(".flow").scrollWidth <= innerWidth), true);
+      assert.equal(await page.evaluate(() => document.querySelector("ehome-ems-panel-0-2-23").shadowRoot.querySelector(".flow").scrollWidth <= innerWidth), true);
       assert.ok(await page.getByText("1500 W", { exact: true }).count());
       assert.equal(await page.evaluate(() =>
         fixturePanel.shadowRoot.querySelector("main").scrollWidth <= innerWidth), true);
@@ -221,7 +228,7 @@ async function equipmentMenu(page,name) {
       assert.equal(await page.getByRole("button",{name:"Simuler ce budget",exact:true}).count(),0);
       assert.equal(await page.evaluate(()=>calls.some(c=>["ehome_ems/save_simulation","ehome_ems/simulate"].includes(c.type))),false);
       await page.getByRole("button", { name: "Configuration", exact: true }).click();
-      assert.ok((await page.locator("header .integration-meta").textContent()).includes("Interface 0.2.22 · Intégration 0.2.22"));
+      assert.ok((await page.locator("header .integration-meta").textContent()).includes("Interface 0.2.23 · Intégration 0.2.23"));
       await page.evaluate(()=>{fixtureHass.states["sensor.pv"]={state:"2000",attributes:{unit_of_measurement:"W",data_quality:"valid",friendly_name:"Production solaire"}};fixturePanel.hass={...fixtureHass};});
       assert.equal(await page.locator('.source-item p[title="valid"]').evaluate(el=>getComputedStyle(el).color),"rgb(81, 213, 147)");
       await page.getByRole("button",{name:"Conso Maison",exact:true}).click();
@@ -245,7 +252,7 @@ async function equipmentMenu(page,name) {
       await page.getByText("Frigo",{exact:true}).waitFor();
       await page.getByText("0,81 kWh",{exact:true}).waitFor();
       assert.equal(await page.getByText(/Énergie Totale :/).count(),0);
-      assert.match(await page.locator('.appliance-summary').textContent(),/3 appareils suivis · 2 disponibles · 1 indisponibles · 0 inconnus/);
+      assert.match(await page.locator('.appliance-summary').textContent(),/4 appareils suivis · 3 disponibles · 1 indisponibles · 0 inconnus/);
       const fridgeCard=page.locator('.appliance-card').filter({has:page.getByText('Frigo',{exact:true})});
       assert.equal(await fridgeCard.locator('.power-gauge').getAttribute('aria-valuenow'),'50');
       assert.equal(await fridgeCard.locator('.power-gauge>div').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 204, 69)');
