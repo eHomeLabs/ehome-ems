@@ -4,7 +4,6 @@ on:
     branches: [eHome]
     paths:
       - "custom_components/ehome_ems/manifest.json"
-      - ".github/workflows/release.yml"
 permissions:
   contents: write
 jobs:
