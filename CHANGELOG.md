@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.25
+
+- Corrige l’énergie quotidienne des compteurs de session réinitialisables, notamment la recharge VE.
+- Additionne les variations positives Recorder de la journée même lorsque le compteur de session est revenu à zéro après la recharge.
+- Conserve le calcul existant pour les compteurs cumulés et les compteurs journaliers.
+
+
 ## 0.2.23
 
 - Ouvre directement la fiche native Home Assistant sur les puissances et énergies cliquées.
