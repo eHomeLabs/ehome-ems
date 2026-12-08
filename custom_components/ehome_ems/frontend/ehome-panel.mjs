@@ -192,10 +192,14 @@ export function dailyFromStatistics(records, current, unit, start, now=Date.now(
     energy+=row.change;previousEnd=timestamp(row.end);
   }
   const last=rows.at(-1),state=last.state;
-  if(typeof state!=="number"||!Number.isFinite(state)||state<0||current*factor+1e-6<state)return null;
-  // Recorder statistics are requested in kWh. Include the unfinished interval
-  // from the live meter rather than dropping the latest few minutes.
-  return Math.round((energy+Math.max(0,current*factor-state))*1e6)/1e6;
+  if(typeof state!=="number"||!Number.isFinite(state)||state<0)return null;
+  // Recorder statistics are requested in kWh. For resettable/session meters,
+  // the current state may legitimately be lower than the last completed
+  // statistic after a session reset. In that case the positive Recorder
+  // changes already contain today's consumed energy; do not reject them.
+  const live=current*factor;
+  const tail=live+1e-6>=state?Math.max(0,live-state):0;
+  return Math.round((energy+tail)*1e6)/1e6;
 }
 export function dailyEnergy(config, state, records, start, now=Date.now()) {
   if(!state||config.energy_period==="session")return null;
