@@ -254,3 +254,33 @@ test("daily statistics distinguish a lifetime meter from today's consumption inc
  assert.equal(dailyFromStatistics(rows,0,"kWh",start,now),null);
  assert.equal(dailyFromStatistics(rows,NaN,"kWh",start,now),null);
 });
+
+
+test("daily statistics keep positive energy after a resettable session meter returns to zero", async()=>{
+ const {dailyFromStatistics}=await import("../custom_components/ehome_ems/frontend/ehome-panel.mjs");
+ const start=Date.UTC(2026,11,8),now=start+9*3600000;
+ const rows=[
+  {start,end:start+300000,state:.38,change:.38},
+  {start:start+300000,end:start+600000,state:.63,change:.25},
+  {start:start+600000,end:start+900000,state:1.01,change:.38},
+  {start:start+900000,end:start+1200000,state:1.27,change:.26},
+  {start:start+1200000,end:start+1500000,state:1.65,change:.38},
+  {start:start+1500000,end:start+1800000,state:1.91,change:.26},
+  {start:start+1800000,end:start+2100000,state:2.29,change:.38},
+  {start:start+2100000,end:start+2400000,state:2.55,change:.26},
+  {start:start+2400000,end:start+2700000,state:2.93,change:.38},
+  {start:start+2700000,end:start+3000000,state:3.19,change:.26},
+  {start:start+3000000,end:start+3300000,state:3.56,change:.37},
+  {start:start+3300000,end:start+3600000,state:3.81,change:.25},
+  {start:start+3600000,end:start+3900000,state:4.18,change:.37},
+  {start:start+3900000,end:start+4200000,state:4.43,change:.25},
+  {start:start+4200000,end:start+4500000,state:4.79,change:.36},
+  {start:start+4500000,end:start+4800000,state:5.04,change:.25},
+  {start:start+4800000,end:start+5100000,state:5.41,change:.37},
+  {start:start+5100000,end:start+5400000,state:5.65,change:.24},
+  {start:start+5400000,end:start+5700000,state:5.90,change:.25},
+  {start:start+5700000,end:start+6000000,state:6.01,change:.11},
+  {start:start+6000000,end:start+6300000,state:6.13,change:.12}
+ ];
+ assert.equal(dailyFromStatistics(rows,0,"kWh",start,now),6.13);
+});
