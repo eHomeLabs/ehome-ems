@@ -111,7 +111,7 @@ export function productIcon(config={}) {
   return "mdi:power-plug";
 }
 // Managed view uses authenticated HA state; editable copies use public WS APIs.
-export const UI_VERSION = "0.2.23";
+export const UI_VERSION = "0.2.24";
 export const PANEL_TAG = `ehome-ems-panel-${UI_VERSION.replaceAll(".", "-")}`;
 export const FLOW_MIN_WATTS = 10;
 export function flowActive(states, entity) {
@@ -657,14 +657,26 @@ export class EhomeEmsPanel extends BaseElement {
     if(["micro_inverter","dc_inverter","hybrid_inverter"].includes(config.kind))return this._pvEnergy(config).daily_kwh;
     if(config.energy_period==="session")return null;
     const source=this._snapshotData?.bindings?.[config.energy]?.source||config.energy,state=this._hass?.states?.[source],value=reading(this._hass?.states,source).number;
-    if(value===null)return null;
-    const start=this._dayStart(),rows=this._dailyHistory?.[config.energy];
-    const records=this._energyStart===start&&rows?.[0]?.entity_id===source?rows:undefined;
-    if(config.energy_period!=="today"){
-      const measured=dailyFromStatistics(this._dailyStatistics?.[source],value,state?.attributes?.unit_of_measurement,start);
+    let measured=null;
+    if(value!==null){
+      const start=this._dayStart(),rows=this._dailyHistory?.[config.energy];
+      const records=this._energyStart===start&&rows?.[0]?.entity_id===source?rows:undefined;
+      if(config.energy_period!=="today"){
+        measured=dailyFromStatistics(this._dailyStatistics?.[source],value,state?.attributes?.unit_of_measurement,start);
+        if(measured!==null)return measured;
+      }
+      measured=dailyEnergy(config,state,records,start);
       if(measured!==null)return measured;
     }
-    return dailyEnergy(config,state,records,start);
+    // EV fallback: the runtime already follows the cumulative meter and keeps
+    // the current/last charging session.  Use it when Recorder cannot provide
+    // a reliable midnight baseline, instead of displaying "daily unavailable".
+    if(config.kind==="ev_charger"){
+      const session=config.ev_session||{},shown=session.active?session:session.last_session||{};
+      const energy=shown.energy_kwh;
+      if(typeof energy==="number"&&Number.isFinite(energy)&&energy>=0)return energy;
+    }
+    return null;
   }
 
   _usageEnergy(config) {
