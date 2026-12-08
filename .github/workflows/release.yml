@@ -1,0 +1,43 @@
+name: Publish eHome EMS release
+on:
+  push:
+    branches: [eHome]
+    paths:
+      - "custom_components/ehome_ems/manifest.json"
+      - ".github/workflows/release.yml"
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read version
+        id: version
+        run: |
+          VERSION="$(python -c 'import json; print(json.load(open("custom_components/ehome_ems/manifest.json"))["version"])')"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Check release
+        id: exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "value=true" >> "$GITHUB_OUTPUT"; else echo "value=false" >> "$GITHUB_OUTPUT"; fi
+      - name: Build package
+        if: steps.exists.outputs.value != 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p dist
+          zip -qr "dist/ehome-ems-$VERSION.zip" custom_components/ehome_ems
+          sha256sum "dist/ehome-ems-$VERSION.zip" > "dist/ehome-ems-$VERSION.zip.sha256"
+      - name: Publish release
+        if: steps.exists.outputs.value != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          gh release create "$TAG" "dist/ehome-ems-$VERSION.zip" "dist/ehome-ems-$VERSION.zip.sha256" --target "$GITHUB_SHA" --title "eHome EMS $VERSION" --notes "Correction de l'énergie de recharge VE : eHome EMS utilise désormais l'énergie de session suivie lorsque Recorder ne fournit pas de référence quotidienne exploitable."
