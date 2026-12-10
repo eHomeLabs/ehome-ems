@@ -8,7 +8,9 @@ Une intégration Home Assistant pour comprendre la production solaire, la consom
 
 **Version publique : [0.2.26](https://github.com/eHomeLabs/ehome-ems/releases/tag/v0.2.26).** Correction de l’énergie de recharge VE quand Home Assistant Recorder ne fournit pas de référence quotidienne exploitable.
 
-**0.2.31 : version locale, non publiée sur GitHub/HACS.** La vue d’ensemble, Mes appareils et Usages affichent des frises d’activité sur une échelle commune : un créneau par demi-heure, coloré si l’appareil consomme, pâle pour 0 W mesuré et hachuré si l’historique est incomplet. Les créneaux à venir restent vides. Un clic ouvre la courbe détaillée du capteur dans Home Assistant.
+**0.2.32 : version locale, non publiée sur GitHub/HACS.** Les frises de puissance remplacent maintenant les mini-courbes de la vue d’ensemble et d’Aujourd’hui. Le niveau de la batterie a sa propre jauge en pourcentage. Les courbes détaillées restent accessibles au clic. Les frises lisent l’historique de Home Assistant via son WebSocket.
+
+Introduites en 0.2.31, les frises affichent les mesures sur une échelle commune : un créneau par demi-heure, coloré si l’appareil consomme, pâle pour 0 W mesuré et hachuré si l’historique est incomplet. Les créneaux à venir restent vides. Un clic ouvre la courbe détaillée du capteur dans Home Assistant.
 
 La 0.2.30 corrige la détection de Forecast.Solar. Les prévisions restent conditionnées à une réponse horaire exploitable de Home Assistant.
 
