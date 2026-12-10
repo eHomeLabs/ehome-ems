@@ -8,7 +8,9 @@ Une intégration Home Assistant pour comprendre la production solaire, la consom
 
 **Version publique : [0.2.26](https://github.com/eHomeLabs/ehome-ems/releases/tag/v0.2.26).** Correction de l’énergie de recharge VE quand Home Assistant Recorder ne fournit pas de référence quotidienne exploitable.
 
-**0.2.33 : version locale, non publiée sur GitHub/HACS.** La vue d’ensemble affiche une jauge de batterie et une estimation d’autonomie en cas de coupure, pour une batterie et un appareil à la fois. Le calcul utilise un état de charge récent et tient compte du seuil renseigné et des pertes estimées. Il utilise l’historique mesuré lorsqu’il est exploitable, ou une puissance renseignée. Les estimations supposent une sortie de secours compatible ; elles ne vérifient ni le raccordement ni le démarrage des appareils.
+**0.2.34 : version locale, non publiée sur GitHub/HACS.** Pour suivre les recharges VE sur plusieurs jours, associez le compteur d’énergie cumulé dédié à la borne, sans remise à zéro quotidienne. La durée d’une recharge n’est pas découpée à minuit. La récupération des anciennes sessions s’appuie sur les mesures conservées par Home Assistant Recorder et ne modifie pas les archives. Le coût historique n’est estimé au tarif actuel qu’après confirmation.
+
+**En 0.2.33.** La vue d’ensemble affiche une jauge de batterie et une estimation d’autonomie en cas de coupure, pour une batterie et un appareil à la fois. Le calcul utilise un état de charge récent et tient compte du seuil renseigné et des pertes estimées. Il utilise l’historique mesuré lorsqu’il est exploitable, ou une puissance renseignée. Les estimations supposent une sortie de secours compatible ; elles ne vérifient ni le raccordement ni le démarrage des appareils.
 
 En 0.2.32, les frises de puissance remplacent maintenant les mini-courbes de la vue d’ensemble et d’Aujourd’hui. Le niveau de la batterie a sa propre jauge en pourcentage. Les courbes détaillées restent accessibles au clic. Les frises lisent l’historique de Home Assistant via son WebSocket.
 
