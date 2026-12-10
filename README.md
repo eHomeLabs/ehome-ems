@@ -8,7 +8,9 @@ Une intégration Home Assistant pour comprendre la production solaire, la consom
 
 **Version publique : [0.2.26](https://github.com/eHomeLabs/ehome-ems/releases/tag/v0.2.26).** Correction de l’énergie de recharge VE quand Home Assistant Recorder ne fournit pas de référence quotidienne exploitable.
 
-**0.2.29 : version locale, non publiée sur GitHub/HACS.** [Nouveautés et captures de démonstration](docs/RELEASE_0_2_29.md) · [Version locale précédente, 0.2.28](docs/RELEASE_0_2_28.md).
+**0.2.30 : version locale, non publiée sur GitHub/HACS.** Correctif de détection de Forecast.Solar. Les prévisions restent conditionnées à une réponse horaire exploitable de Home Assistant.
+
+[Notes et captures de la 0.2.29](docs/RELEASE_0_2_29.md) · [Notes de la 0.2.28](docs/RELEASE_0_2_28.md).
 
 [Installer](docs/INSTALLATION.md) · [Wiki illustré](docs/wiki/Home.md) · [Conso Maison](docs/CONSOMMATION_MAISON.md) · [Changelog](CHANGELOG.md) · [Feuille de route](docs/ROADMAP.md)
 
