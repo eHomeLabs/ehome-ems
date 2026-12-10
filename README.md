@@ -6,7 +6,9 @@
 
 Une intégration Home Assistant pour comprendre la production solaire, la consommation réelle de la maison, les échanges réseau, le stockage et les appareils. Elle utilise les entités déjà présentes dans HA et fournit son panneau sans YAML à recopier.
 
-**[Version 0.2.23](https://github.com/eHomeLabs/ehome-ems/releases/tag/v0.2.23)** — Complément HC de journée sans météo et énergie quotidienne des appareils. [Détails et mise à jour](docs/RELEASE_0_2_23.md).
+**Version publique : [0.2.26](https://github.com/eHomeLabs/ehome-ems/releases/tag/v0.2.26).** Correction de l’énergie de recharge VE quand Home Assistant Recorder ne fournit pas de référence quotidienne exploitable.
+
+**0.2.28 : version locale, non publiée sur GitHub/HACS.** [Voir les nouveautés et captures de démonstration](docs/RELEASE_0_2_28.md).
 
 [Installer](docs/INSTALLATION.md) · [Wiki illustré](docs/wiki/Home.md) · [Conso Maison](docs/CONSOMMATION_MAISON.md) · [Changelog](CHANGELOG.md) · [Feuille de route](docs/ROADMAP.md)
 
@@ -80,7 +82,7 @@ Les raccourcis ouvrent directement chaque groupe de réglages. Les mesures valid
 
 ## Installation et mises à jour
 
-Home Assistant **2026.9.1 minimum**. Ajouter `https://github.com/eHomeLabs/ehome-ems` comme dépôt personnalisé HACS / Marketplace, catégorie **Intégration**, puis installer **0.2.22**. L'installation par dépôt personnalisé ne signifie pas validation officielle au catalogue.
+Home Assistant **2026.9.1 minimum**. Ajouter `https://github.com/eHomeLabs/ehome-ems` comme dépôt personnalisé HACS / Marketplace, catégorie **Intégration**, puis sélectionner la [dernière version publique](https://github.com/eHomeLabs/ehome-ems/releases/latest) (**0.2.26**). L'installation par dépôt personnalisé ne signifie pas validation officielle au catalogue.
 
 **Première installation ou nouveau code Python :** redémarrer Home Assistant Core, puis ajouter l'intégration ou recharger le navigateur après mise à jour. **Réglages courants :** enregistrer suffit, sans redémarrage global. Recharger seulement l'entrée ne remplace pas les modules Python déjà chargés.
 

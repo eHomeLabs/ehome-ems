@@ -19,3 +19,7 @@ La version 0.2.5 accepte les températures input_number et réserve Stockage aux
 
 - Les fiches photovoltaïques alimentent un total indicatif explicite dans leur onglet (une source de production par équipement, dédoublonnage), sans remplacement implicite du bilan Maison AC. Les hybrides exigent une source DC solaire et leur énergie AC est exclue du cumul de production.
 - Le support F1ATB natif utilise HTTP local sans intégration supplémentaire, ou MQTT HA selon le transport choisi. Les commandes sont manuelles par défaut ; seul le contrôleur d’objectif explicitement activé peut envoyer des baux HTTP courts. HTTP : sérialisation par routeur, configuration complète préservée, contrôle de conflit avant écriture persistante et relecture sans supposer un succès. MQTT : topic explicite, messages non retenus, aucun accusé de réception supposé ni identifiant de broker dupliqué.
+
+## Préparer une release
+
+- Appliquer la [checklist de release](docs/CHECKLIST_RELEASE.md), notamment la mise à jour du README à chaque nouvelle version. Ne jamais présenter une version locale comme disponible sur GitHub ou HACS.
