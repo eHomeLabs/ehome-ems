@@ -1,6 +1,6 @@
-<p align="center"><img src="docs/assets/ehome-ems-banner.svg" alt="eHome EMS — Universal Energy Manager" width="100%"></p>
+# Mon EMS
 
-# eHome EMS — Universal Energy Manager
+*by eHome Labs*
 
 **Votre installation. Vos équipements. Votre énergie. Un EMS sur mesure.**
 
@@ -8,7 +8,9 @@ Une intégration Home Assistant pour comprendre la production solaire, la consom
 
 **Version publique : [0.2.26](https://github.com/eHomeLabs/ehome-ems/releases/tag/v0.2.26).** Correction de l’énergie de recharge VE quand Home Assistant Recorder ne fournit pas de référence quotidienne exploitable.
 
-**0.2.36 : version locale, non publiée sur GitHub/HACS.** La vue d’ensemble affiche le bilan de la dernière heure terminée à côté du flux en direct. Les kWh estimés à partir des puissances enregistrées ventilent les apports du solaire, du stockage côté AC et du réseau. L’injection et le premier appareil mesuré restent distincts. Aucune valeur n’est inventée si les relevés manquent ou si les apports ne peuvent pas être attribués. La carte ne déclenche aucune commande.
+**0.2.37 : version locale, non publiée sur GitHub/HACS.** eHome EMS devient **Mon EMS**, avec la signature « by eHome Labs ». Les liens du panneau, les identifiants des capteurs et les réglages sont conservés.
+
+**En 0.2.36.** La vue d’ensemble affiche le bilan de la dernière heure terminée à côté du flux en direct. Les kWh estimés à partir des puissances enregistrées ventilent les apports du solaire, du stockage côté AC et du réseau. L’injection et le premier appareil mesuré restent distincts. Aucune valeur n’est inventée si les relevés manquent ou si les apports ne peuvent pas être attribués. La carte ne déclenche aucune commande.
 
 **En 0.2.35.** Dans Usages → Borne de recharge, les statistiques regroupent le nombre de sessions, les kWh et les coûts par période : mois en cours, depuis le 1er janvier, mois au choix, trois dernières années et tout l’historique disponible. L’analyse rapproche le compteur cumulé de la puissance et utilise les relevés à 5 minutes lorsqu’ils existent, sinon les statistiques horaires de Recorder. Elle se lance en lecture seule et ne modifie pas les archives. Les horaires anciens sont approximatifs ; les écarts de mesure sont signalés et exclus des totaux. L’option au tarif actuel est une estimation, pas une facture historique.
 
